@@ -1,3 +1,4 @@
+import {validCards} from "./cards";
 import { inkColors, modes, type AvatarProfile, type InkStroke, type RoomBackup, type RoomDocument, type Space } from "./protocol";
 
 export const defaultAvatar: AvatarProfile = {skin:1,hair:0,background:0,glasses:false,expression:"smile"};
@@ -10,7 +11,7 @@ export function validAvatar(value: unknown): value is AvatarProfile {
     typeof avatar.glasses === "boolean" && ["smile","laugh","wow","calm"].includes(avatar.expression);
 }
 export function roomDocument(space: Space | RoomDocument): RoomDocument {
-  return {id:space.id,name:space.name,mode:space.mode,notes:space.notes,watch:space.watch,drawing:space.drawing,
+  return {cards:space.cards,id:space.id,name:space.name,mode:space.mode,notes:space.notes,watch:space.watch,drawing:space.drawing,
     page:space.page,pages:space.pages,version:space.version,updatedAt:space.updatedAt};
 }
 export function migrateDocument(document: RoomDocument): RoomDocument {
@@ -25,6 +26,7 @@ export function validBackup(value: unknown): value is RoomBackup {
   const backup = value as RoomBackup;
   if (!backup || backup.format !== "bbtv-room" || !backup.document) return false;
   const doc = backup.document;
+  if(doc.cards !== undefined && !validCards(doc.cards)) return false;
   if (typeof doc.name !== "string" || !doc.name.trim() || doc.name.length > 64 || !modes.includes(doc.mode)) return false;
   if (!Array.isArray(doc.pages) || !doc.pages.length || doc.pages.length > 6 || !doc.pages.some(page => page.id === doc.page)) return false;
   const pageIds = new Set<string>(), strokeIds = new Set<string>();
@@ -60,6 +62,7 @@ export function validBackup(value: unknown): value is RoomBackup {
 export function restoreContent(backup:RoomBackup) {
   const document=backup.document;
   return {
+    cards:document.cards || [],
     page:document.page,
     pages:document.pages.map(page=>({id:page.id,title:page.title,strokes:page.strokes.map(stroke=>({
       id:stroke.id,author:stroke.author,color:stroke.color,width:stroke.width,style:stroke.style,

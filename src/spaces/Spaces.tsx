@@ -1,3 +1,5 @@
+import {Wordmark} from "../components/Wordmark";
+import {CardShelf} from "./CardShelf";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
 import { ArrowDownRight, ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, CircleHelp, Clapperboard, Copy, DoorOpen, Hand, Heart, LayoutGrid, Mic, MicOff, Monitor, Plus, Send, Video, VideoOff, StickyNote, X } from "lucide-react";
@@ -164,7 +166,7 @@ export default function Spaces() {
 
   if (!space) return <div className="spaces-home">
     <header className="spaces-nav">
-      <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home">BBTV<i>.</i></a>
+      <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
     </header>
     <main className="spaces-home-main">
@@ -232,6 +234,7 @@ export default function Spaces() {
           <button aria-pressed={showDrawing} onClick={() => setShowDrawing(true)}>Whiteboard</button>
           <button aria-pressed={!showDrawing} onClick={() => setShowDrawing(false)}>{space.mode === "meet" ? "Discussion" : "Cameras"}</button>
         </div>}
+        <CardShelf key={space.id+space.mode} space={space} send={r.send} host={host} online={r.online} offset={r.offset}/>
         <div className="media-stage">
           {drawingVisible && <Whiteboard drawing={space.drawing} ink={space.ink} writer={own?.writer || r.id} host={host} online={r.online} error={r.error} send={r.send}
             pages={space.pages} page={space.page} redo={space.redo.includes(own?.writer || r.id)} saving={r.saving} pointers={r.pointers} notes={space.notes}/>}

@@ -26,7 +26,7 @@ export interface AvatarProfile {
   expression: "smile" | "laugh" | "wow" | "calm";
 }
 export interface RoomPointer { id: string; name: string; x: number; y: number; surface: "board" | "screen"; page: string }
-export type RoomDocument = Pick<Space, "id" | "name" | "mode" | "notes" | "watch" | "drawing" | "pages" | "page" | "version" | "updatedAt">;
+export type RoomDocument = Pick<Space, "cards" | "id" | "name" | "mode" | "notes" | "watch" | "drawing" | "pages" | "page" | "version" | "updatedAt">;
 export interface RoomBackup { format: "bbtv-room"; document: RoomDocument }
 
 export interface Member {
@@ -61,6 +61,7 @@ export interface Chat {
 }
 
 export interface Space {
+  cards?: import("./cards").RoomCardData[];
   id: string;
   name: string;
   mode: Mode;
@@ -85,6 +86,9 @@ export type MediaSignal =
   | { retry: true };
 
 export type RoomRequest =
+  | { type:"card-save"; card:import("./cards").CardBody }
+  | { type:"card-reply"; id:string; text:string }
+  | { type:"card-remove"; id:string }
   | { type: "create"; title: string; name: string; mode: Mode; avatar?: AvatarProfile; restore?: RoomBackup }
   | { type: "join"; room: string; name: string; ownerKey?: string; avatar?: AvatarProfile; resumeKey?:string }
   | { type: "mode"; mode: Mode }
