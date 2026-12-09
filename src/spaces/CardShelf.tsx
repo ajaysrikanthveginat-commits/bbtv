@@ -50,6 +50,7 @@ function Card({card,space,send,host,online,offset}:Props&{card:RoomCardData}){
 export function CardShelf(props:Props){
   const {space,send,online}=props,mode=space.mode;
   const [prompt,setPrompt]=useState(""),[answer,setAnswer]=useState(""),[lines,setLines]=useState<Line[]>([]),[photo,setPhoto]=useState(""),[unlock,setUnlock]=useState(0),[error,setError]=useState("");
+  const [expanded,setExpanded]=useState(false);
   const cards=(space.cards||[]).filter(c=>c.mode===mode);
   async function loadPhoto(file?:File){
     if(!file)return;
@@ -61,13 +62,13 @@ export function CardShelf(props:Props){
   }
   const pending=useRef<RoomCardData[]|undefined>(undefined);
   useEffect(()=>{if(pending.current&&cards.some(c=>!pending.current!.some(old=>old.id===c.id)&&c.prompt===prompt&&c.answer===answer)){setPrompt("");setAnswer("");setLines([]);setPhoto("");pending.current=undefined}},[space.cards]);
-  return <details className="keepsake"><summary>Saved for you <small>{cards.length?cards.length+" saved":titles[mode]}</small></summary>
-    <div className="keepsake-body">{cards.map(card=><Card key={card.id} {...props} card={card}/>)}
+  return <details className="keepsake" onToggle={e=>setExpanded(e.currentTarget.open)}><summary>Saved for you <small>{cards.length?cards.length+" saved":titles[mode]}</small></summary>
+    {expanded && <div className="keepsake-body">{cards.map(card=><Card key={card.id} {...props} card={card}/>)}
     <form onSubmit={e=>{e.preventDefault();pending.current=cards;save()}}><h3>{titles[mode]}</h3>
     <input required aria-label="Card question" placeholder={mode==="meet"?"Which option should we choose?":"Give your card a question or title"} maxLength={140} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
     {mode==="study"&&<><label>Draw the solution for your friend</label><Pad lines={lines} change={setLines}/></>}
     {mode==="family"&&<label>Family photo <input type="file" accept="image/jpeg,image/png" onChange={e=>void loadPhoto(e.target.files?.[0])}/>{photo&&<img src={photo} alt="Selected family photo"/>}</label>}
-    <textarea aria-label="Inside the card" placeholder={mode==="watch"?"Your sealed prediction":"Inside the card"} value={answer} maxLength={300} onChange={e=>setAnswer(e.target.value)}/>
+    {mode!=="study" && <textarea aria-label="Inside the card" placeholder={mode==="watch"?"Your sealed prediction":"Inside the card"} value={answer} maxLength={300} onChange={e=>setAnswer(e.target.value)}/>}
     {mode==="watch"&&<label>Reveal at movie time (seconds)<input type="number" min={0} max={86400} value={unlock} onChange={e=>setUnlock(Number(e.target.value))}/>{!space.watch.url&&"Choose a movie before saving."}</label>}
-    {error&&<p role="alert">{error}</p>}<button disabled={!online||!prompt.trim()||(!answer.trim()&&!lines.length&&!photo)||(mode==="watch"&&!space.watch.url)}>Save for the room</button></form></div></details>;
+    {error&&<p role="alert">{error}</p>}<button disabled={!online||!prompt.trim()||(!answer.trim()&&!lines.length&&!photo)||(mode==="watch"&&!space.watch.url)}>Save for the room</button></form></div>}</details>;
 }
