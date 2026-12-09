@@ -8,6 +8,7 @@ import { changeWatch, newWatchState, watchPosition } from "../shared/watch";
 import { capacity, inkColors, modes, roomReactions, type Chat, type InkPoint, type InkStroke, type Member, type Note, type RoomDocument, type RoomEvent, type RoomRequest, type Space } from "./protocol";
 import { defaultAvatar, migrateDocument, restoreContent, validAvatar, validBackup } from "./documents";
 
+import {validBody,validCards} from "./cards";
 type Saved = RoomDocument;
 type Live = { space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,string> };
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
@@ -170,7 +171,7 @@ export function roomSockets(app?: Express) {
             ownerKey = randomBytes(24).toString("hex");
             if (action.restore && !validBackup(action.restore)) throw new Error("Choose a valid BBTV. room backup.");
             const restore = action.restore ? restoreContent(action.restore) : undefined;
-            const space: Saved = { id, name: title, mode: action.mode, notes: restore?.notes || [], watch: newWatchState(true),
+            const space: Saved = { id, name: title, mode: action.mode, cards:restore?.cards || [], notes: restore?.notes || [], watch: newWatchState(true),
               drawing: {revision:0,strokes:restore?.pages.find(page=>page.id===restore.page)?.strokes||[]},
               page:restore?.page||"first",pages:restore?.pages||[{id:"first",title:"Page 1",strokes:[]}],version:0,updatedAt:now };
             create.run(id, hash(ownerKey), JSON.stringify(space));
@@ -213,6 +214,25 @@ export function roomSockets(app?: Express) {
         const isHost = host(room) === actor.id;
         const requireHost = () => { if (!isHost) throw new Error("The person hosting this session controls that."); };
         switch (action.type) {
+          case "card-save": {
+            const c = action.card;
+            if (!validBody(c) || c.mode!==current.mode) throw new Error("Check the card and try again.");
+            if(c.mode==="watch" && (!current.watch.url || c.source!==current.watch.url)) throw new Error("Choose a film first.");
+            const {prompt,answer,lines,photo,mode,source,unlock}=c;
+            const cards=[...(current.cards || []),{id:randomUUID(),author:actor.name,prompt,answer,lines,photo,mode,source,unlock,replies:[]}];
+            if(!validCards(cards)) throw new Error("The room shelf is full. Ask the host to remove a card.");
+            save(room,{...current,cards});break;
+          }
+          case "card-remove":
+            requireHost(); save(room,{...current,cards:(current.cards||[]).filter(c=>c.id!==action.id)});break;
+          case "card-reply": {
+            const card=current.cards?.find(c=>c.id===action.id), text=trim(action.text,140);
+            if(!card || !text || card.replies.length>=12) throw new Error("This card cannot accept another reply.");
+            const name=actor.name;
+            const cards=current.cards!.map(c=>c===card?{...c,replies:[...c.replies,{name,text}]}:c);
+            if(!validCards(cards)) throw new Error("The room shelf is full.");
+            save(room,{...current,cards});break;
+          }
           case "mode":
             requireHost();
             if (!modes.includes(action.mode)) return;
@@ -309,7 +329,7 @@ export function roomSockets(app?: Express) {
             const restored = action.type==="restore" ? action.backup : previous ? {format:"bbtv-room",document:migrateDocument(JSON.parse(previous.document))} : null;
             if (!validBackup(restored)) throw new Error("That room backup couldn’t be restored.");
             const doc = restoreContent(restored);
-            save(room,{...current,notes:doc.notes,pages:doc.pages,page:doc.page,drawing:{revision:current.drawing.revision+1,strokes:doc.pages.find(page=>page.id===doc.page)!.strokes}});
+            save(room,{...current,cards:doc.cards,notes:doc.notes,pages:doc.pages,page:doc.page,drawing:{revision:current.drawing.revision+1,strokes:doc.pages.find(page=>page.id===doc.page)!.strokes}});
             room.ink.clear(); room.redo.clear();
             break;
           }
