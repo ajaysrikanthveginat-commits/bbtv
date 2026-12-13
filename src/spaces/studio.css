@@ -58,3 +58,6 @@
  .spaces-live .activity-picker select{padding:6px;width:88px}
 }
 @media(max-width:380px){.spaces-nav .spaces-brand{font-size:27px}.spaces-home .spaces-classic,.spaces-nav .join-shortcut{font-size:11px;padding:0 6px}.spaces-home .spaces-classic svg{display:none}}
+/* Keep every part of the interactive canvas and player reachable. */
+.spaces-live .room-main:has(.whiteboard,.screen-projection,.room-presentation) .space-dock,
+.spaces-live.activity-watch .space-dock{position:relative;bottom:auto}
