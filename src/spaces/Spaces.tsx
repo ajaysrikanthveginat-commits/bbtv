@@ -177,6 +177,7 @@ export default function Spaces() {
     </header>
     <main className="spaces-home-main">
       <section className="spaces-hero" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
+        <div className="lounge-window">
         <div className="spaces-hero-photo" aria-hidden="true"><img src="/spaces-lounge.webp" width={1320} height={880} alt="" fetchPriority="high"/></div>
         <Pendant mode={mode}/>
         {!invite && <div className="mood-strip" role="group" aria-label="Lounge lighting and activity">
@@ -187,13 +188,27 @@ export default function Spaces() {
             </button>;
           })}
         </div>}
+        </div>
+        <svg className="day-star" aria-hidden="true" viewBox="-60 -60 120 120">
+          <g>{Array.from({length:16},(_,i)=><rect key={i} x="-5" y="-57" width="10" height="34" rx="5" transform={`rotate(${i*22.5})`}/>)}</g>
+          <circle r="30"/>
+          <g fill="#321e15" className="star-face">
+            <ellipse cx="-9" cy="-6" rx="3" ry="6"/><ellipse cx="9" cy="-6" rx="3" ry="6"/>
+            <path d="M-14 6 Q0 25 14 6" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+          </g>
+        </svg>
         <div className="spaces-hero-copy">
           <span className="spaces-overline">{invite ? "BBTV SPACES" : activities[mode].title+" lounge"}</span>
           <h1 key={invite ? "invite" : "home"} aria-label={invite ? "You have a seat." : "A place to show up."}>
             <span className="hero-line"><span>{invite ? "You have" : "A place to"}</span></span>
             <span className="hero-line hero-line-serif"><em>{invite ? "a seat." : "show up."}</em></span>
           </h1>
-          <p>{invite ? "Join with your name. Your camera and mic start off." : "Watch a film, work through a problem, or catch up. Your friends can join with one link."}</p>
+          <p key={invite||mode} aria-live="polite">{invite ? "Join with your name. Your camera and mic start off." : {
+            study:"Pull up a chair. Sketch an idea on the shared board or settle into a quiet study session.",
+            meet:"Bring your team together for a call. Sketch a plan and save the decisions in one place.",
+            family:"Catch up over video, trade stories and send a little love with your own avatar.",
+            watch:"Send a friend one link. Press play together and stay in sync through every pause."
+          }[mode]}</p>
           <a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>
         </div>
       </section>
