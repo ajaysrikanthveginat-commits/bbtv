@@ -272,6 +272,10 @@ test("lounge typography and motion work at this screen size", async ({page}, inf
     await expect.poll(() => hero.evaluate(element =>
       element.style.getPropertyValue("--pointer-x"))).toBe("");
   }
+  await page.getByRole("button",{name:"Choose Watch"}).click();
+  await expect(page.getByRole("button",{name:/^Watch Press play/})).toHaveAttribute("aria-pressed","true");
+  await expect(photo).toHaveCSS("transform","none");
+  await page.getByRole("button",{name:"Choose Study"}).click();
   await page.emulateMedia({reducedMotion:"reduce"});
   await expect(page.locator(".hero-line > span")).toHaveCSS("animation-name", "none");
   await expect(photo).toHaveCSS("transform", "none");

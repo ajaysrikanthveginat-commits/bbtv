@@ -17,6 +17,8 @@ import { BackupPanel } from "./BackupPanel";
 import "./spaces.css";
 import "./rooms.css";
 import "./daily.css";
+import "./lounge.css";
+import { Pendant } from "./Pendant";
 
 const activities = {
   study: { title: "Study", detail: "Work through questions together", icon: BookOpen, board: "Study board", description: "Save questions and explanations for your next session." },
@@ -164,7 +166,7 @@ export default function Spaces() {
     r.leave();
   }
 
-  if (!space) return <div className="spaces-home">
+  if (!space) return <div className="spaces-home" data-mood={mode}>
     <header className="spaces-nav">
       <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
@@ -172,13 +174,22 @@ export default function Spaces() {
     <main className="spaces-home-main">
       <section className="spaces-hero" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
         <div className="spaces-hero-photo" aria-hidden="true"><img src="/spaces-lounge.webp" width={1320} height={880} alt="" fetchPriority="high"/></div>
+        <Pendant mode={mode}/>
+        {!invite && <div className="mood-strip" role="group" aria-label="Lounge lighting and activity">
+          {modes.map(key=>{
+            const Icon=activities[key].icon;
+            return <button type="button" key={key} aria-label={"Choose "+activities[key].title} aria-pressed={mode===key} onClick={()=>setMode(key)}>
+              <Icon size={17}/>{activities[key].title}
+            </button>;
+          })}
+        </div>}
         <div className="spaces-hero-copy">
-          <span className="spaces-overline">BBTV SPACES</span>
+          <span className="spaces-overline">{invite ? "BBTV SPACES" : activities[mode].title+" lounge"}</span>
           <h1 key={invite ? "invite" : "home"} aria-label={invite ? "You have a seat." : "A place to show up."}>
             <span className="hero-line"><span>{invite ? "You have" : "A place to"}</span></span>
             <span className="hero-line hero-line-serif"><em>{invite ? "a seat." : "show up."}</em></span>
           </h1>
-          <p>{invite ? "Join with your name. Your camera and mic start off." : "One room for your group, from the first conversation to whatever you do together next."}</p>
+          <p>{invite ? "Join with your name. Your camera and mic start off." : "Watch a film, work through a problem, or catch up. Your friends can join with one link."}</p>
           <a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>
         </div>
       </section>
