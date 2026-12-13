@@ -16,6 +16,7 @@ export function writeLocal(key: string, value: string) {
 }
 
 export function useRoom() {
+  const [file,setFile]=useState<{filename:string;data:string;author:string}|null>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [space, setSpace] = useState<Space | null>(null);
   const [id, setId] = useState("");
@@ -77,7 +78,7 @@ export function useRoom() {
     setError("");setEntry({...lastEntry.current});
   }
   useEffect(()=>{
-    if(!space)return;
+    if(!space||!space.members.some(m=>m.id===id&&m.owner))return;
     let active=true;
     void cacheRoom(space).then(()=>{if(active)setDeviceBackup(true);}).catch(()=>{if(active)setDeviceBackup(false);});
     return ()=>{active=false;};
@@ -95,6 +96,7 @@ export function useRoom() {
   }, [reactions]);
 
   useEffect(() => {
+    setFile(null);
     if (!entry) return;
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -120,11 +122,11 @@ export function useRoom() {
             attempts = 0;
             joined = true;
             if (message.ownerKey) writeLocal("bbtv.owner." + message.room, message.ownerKey);
-            requested = { type: "join", room: message.room, name: requested.name, ownerKey: readLocal("bbtv.owner." + message.room),resumeKey:message.resumeKey };
+            requested = { type: "join", room: message.owner?message.room:message.inviteCode, name: requested.name, ownerKey: message.owner?(message.ownerKey||readLocal("bbtv.owner." + message.room)):undefined,resumeKey:message.resumeKey };
             requested.avatar = lastEntry.current?.avatar;
             lastEntry.current=requested;
-            writeLocal("bbtv.name", requested.name);
-            history.replaceState({}, "", "/spaces?space=" + message.room);
+
+            history.replaceState({}, "", "/spaces?space=" + message.inviteCode);
             setId(message.id);
             setError("");
             media.current = typeof RTCPeerConnection === "undefined" ? null : new RoomMedia(
@@ -140,7 +142,9 @@ export function useRoom() {
             setOnline(true);
             break;
           }
+          case "handout":setFile(message);break;
           case "state":
+            if(message.space.mode!=="meet")setFile(null);
             if(boardRevision.current!==undefined&&boardRevision.current!==message.space.drawing.revision){pendingInk.current.clear();setSaving(false);}
             boardRevision.current=message.space.drawing.revision;
             setSpace(message.space);
@@ -294,5 +298,5 @@ export function useRoom() {
     }
   }
 
-  return { begin, leave, send, toggle, reconnect, space, id, online, persistent, remote, local, offset, error, setError, reactions,pointers,history:versionHistory,saving,deviceBackup, joining: !!entry && !space };
+  return { file, begin, leave, send, toggle, reconnect, space, id, online, persistent, remote, local, offset, error, setError, reactions,pointers,history:versionHistory,saving,deviceBackup, joining: !!entry && !space };
 }

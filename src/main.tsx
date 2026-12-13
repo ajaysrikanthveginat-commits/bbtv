@@ -6,6 +6,9 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <div className="brand-opening" aria-hidden="true" onAnimationEnd={e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true}}>
+      <div>{[..."BBTV."].map((letter,i)=><b key={i} style={{animationDelay:i*75+"ms"}}>{letter}</b>)}</div>
+    </div>
     {location.pathname === "/classic" || new URLSearchParams(location.search).has("room") ? <App /> : <Spaces />}
   </StrictMode>,
 );

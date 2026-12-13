@@ -39,7 +39,7 @@ export default function App() {
   });
 
   const [displayName, setDisplayName] = useState<string>(() => {
-    return localStorage.getItem('wt_display_name') || '';
+    return '';
   });
 
   const [localUserId] = useState<string>(() => {
@@ -760,7 +760,6 @@ export default function App() {
   }) => {
     if (!signalingRef.current) return;
     setDisplayName(params.displayName);
-    localStorage.setItem('wt_display_name', params.displayName);
     setRoomName(params.roomName || 'Movie Night');
 
     setErrorMessage(null);
@@ -781,7 +780,6 @@ export default function App() {
     if (!signalingRef.current) return;
     const cleanTarget = (targetRoomId || '').toUpperCase().trim();
     setDisplayName(name);
-    localStorage.setItem('wt_display_name', name);
 
     setErrorMessage(null);
     setIsSubmitting(true);

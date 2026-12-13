@@ -1276,3 +1276,39 @@ button:disabled {
   .salon-hero::after { background:linear-gradient(0deg,#1c0d0cee,#1c0d0c60 68%,transparent); }
   .salon-intro h1 { font-size:clamp(3rem,18vw,6.25rem); }
 }
+
+.brand-opening{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .brand-opening:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:radial-gradient(ellipse at center,#492419,#140f0d 65%);z-index:9999;pointer-events:none;animation:open-iris 1.48s both}
+ .brand-opening div{display:flex;perspective:800px;font:1000 clamp(65px,17vw,254px)/1 "DM Sans Variable",sans-serif;letter-spacing:-.09em;color:#fff0ce}
+ .brand-opening b{font:inherit;animation:open-letter .78s cubic-bezier(.2,.8,.2,1) backwards}
+ .brand-opening b:last-child{color:#ff8754}
+ @keyframes open-letter{from{transform:translateY(34%) rotateY(-82deg) scaleY(1.8);filter:blur(8px);opacity:0}to{transform:none;opacity:1}}
+ @keyframes open-iris{0%,69%{opacity:1}100%{opacity:0;transform:scale(1.24);visibility:hidden}}
+}
+body:has(:focus-visible) .brand-opening{display:none}
+.salon-home{font-family:"DM Sans Variable",sans-serif;background:#faf4e9}
+.salon-home .salon-nav{gap:16px;min-height:78px}
+.salon-nav>div{align-items:center;gap:18px}
+.salon-nav>div>*{white-space:nowrap}
+.salon-home .salon-hero{grid-template-columns:1fr;border-radius:32px;gap:26px;padding:clamp(26px,4vw,64px);min-height:0}
+.salon-home .salon-hero:before{background-position:center 55%}
+.salon-home .salon-hero:after{background:linear-gradient(100deg,#160a10ed,transparent 96%),linear-gradient(0deg,#13090bbb,transparent)}
+.salon-home .salon-intro h1{font:460 clamp(54px,7vw,110px)/1 "Fraunces Variable",serif;text-transform:none;letter-spacing:-.05em;margin-top:16px}
+.salon-home .salon-intro h1 em{font-style:italic;color:#ffbb91}
+.screen-label{font-size:11px;letter-spacing:.18em}
+.other-rooms{display:flex;flex-wrap:wrap;gap:10px}
+.other-rooms a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 17px;border-radius:30px;color:#fff3db;background:#311a17b0;border:1px solid #fff5;transition:background .25s,translate .25s}
+.other-rooms a:hover{background:#754435;translate:0 -2px}
+.salon-home .salon-booking{padding:26px 0}
+@media(max-width:640px){
+ .salon-home .salon-nav{padding-inline:16px;gap:6px}
+ .salon-home .salon-wordmark{font-size:29px}
+ .salon-nav>div{gap:10px}
+ .salon-nav>div>*{font-size:11px!important}
+ .salon-nav button svg{display:none}
+ .salon-home .salon-hero{padding:24px 18px}
+ .salon-home .salon-intro h1{font-size:clamp(42px,12vw,62px)}
+ .other-rooms{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .other-rooms a{font-size:13px;padding-inline:12px}
+}

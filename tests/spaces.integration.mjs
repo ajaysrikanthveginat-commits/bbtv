@@ -65,7 +65,7 @@ try {
   assert.ok(initial.ownerKey);
   const joinRoom = async (name) => {
     const ws = await client();
-    const joined = await perform(ws, {type:"join", room:initial.room, name}, event => event.type === "joined");
+    const joined = await perform(ws, {type:"join", room:initial.inviteCode, name}, event => event.type === "joined");
     return { ws, joined };
   };
   const guest = await joinRoom("Sam");
@@ -74,7 +74,7 @@ try {
   await joinRoom("Priya");
   await joined4;
   const overflow = await client();
-  assert.match((await perform(overflow, {type:"join",room:initial.room,name:"Extra"}, event => event.type === "error")).message, /four seats/);
+  assert.match((await perform(overflow, {type:"join",room:initial.inviteCode,name:"Extra"}, event => event.type === "error")).message, /four seats/);
   const replacement=await client();
   await perform(replacement,{type:"join",room:initial.room,name:"Alex",ownerKey:initial.ownerKey,resumeKey:initial.resumeKey},event=>event.type==="joined");
   host=replacement;
@@ -116,6 +116,10 @@ try {
   legacy.close();
   await start();
   const back = await client();
+  const stranger=await client();
+  for(const key of [initial.room,initial.inviteCode]){
+    assert.match((await perform(stranger,{type:"join",room:key,name:"Old invite"},e=>e.type==="error")).message,/ended/);
+  }
   const reopened = await perform(back, {type:"join",room:initial.room,name:"Alex",ownerKey:initial.ownerKey}, event => event.type === "state");
   assert.equal(reopened.space.mode, "meet");
   assert.equal(reopened.space.notes[0].text, "Review Chapter 3");
@@ -155,7 +159,7 @@ try {
   const recovered=await perform(back,{type:"restore",backup},event=>event.type==="state");
   assert.equal(recovered.space.pages.length,2);
   const viewer=await client();
-  await perform(viewer,{type:"join",room:initial.room,name:"Sam"},event=>event.type==="joined");
+  await perform(viewer,{type:"join",room:reopened.space.inviteCode,name:"Sam"},event=>event.type==="joined");
   assert.match((await perform(viewer,{type:"restore",backup},event=>event.type==="error")).message,/hosting/);
   const pointer=receive(viewer,event=>event.type==="pointer");
   back.send(JSON.stringify({type:"pointer",surface:"board",page:"first",x:350,y:250}));
@@ -167,7 +171,9 @@ try {
   const reaction=receive(viewer,event=>event.type==="reaction");
   back.send(JSON.stringify({type:"reaction",expression:"laugh"}));
   assert.equal((await reaction).avatar.expression,"laugh");
-  const summary=await fetch(`http://127.0.0.1:${port}/api/spaces/summary`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[initial.room,"invalid"]})}).then(response=>response.json());
+  const privateSummary=await fetch(`http://127.0.0.1:${port}/api/spaces/summary`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[initial.room]})}).then(r=>r.json());
+  assert.equal(privateSummary[0].exists,false);
+  const summary=await fetch(`http://127.0.0.1:${port}/api/spaces/summary`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[initial.room,"invalid"],keys:{[initial.room]:initial.ownerKey}})}).then(response=>response.json());
   assert.equal(summary.length,1);assert.equal(summary[0].people,2);assert.equal(summary[0].questions,1);assert.equal(summary[0].firstQuestion,"Explain this part of Page 1");
   let files=[];
   for(let attempt=0;attempt<25;attempt++){
