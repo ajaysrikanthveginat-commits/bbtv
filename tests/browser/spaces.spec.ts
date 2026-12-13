@@ -151,6 +151,9 @@ test("the main address opens handwriting and each activity has its own room", as
   try {
     const guest = await context.newPage();
     await join(guest,link,"Sam");
+    await page.getByRole("button",{name:"Play rain"}).click();
+    await expect(page.getByLabel("Rain volume")).toBeVisible();
+    await expect(guest.getByLabel("Rain volume")).toHaveCount(0);
     await page.getByRole("button",{name:"Calligraphy pen",exact:true}).click();
     let paper = page.getByRole("img",{name:"Drawing surface",exact:true});
     await paper.scrollIntoViewIfNeeded();
@@ -166,6 +169,9 @@ test("the main address opens handwriting and each activity has its own room", as
     expect((await downloaded).suggestedFilename()).toBe("BBTV-whiteboard.png");
     await page.getByLabel("Room activity").selectOption("meet");
     await expect(guest.locator(".activity-meet")).toBeVisible();
+    await page.getByRole("button",{name:"Start timer",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Reset timer",exact:true})).toBeVisible();
+    await expect(page.getByLabel("Rain volume")).toHaveCount(0);
     await expect(page.locator("textarea")).toHaveCount(0);
     await expect(guest.locator('path[data-pen="calligraphy"]')).toHaveCount(1);
     await page.getByRole("button",{name:"Discussion",exact:true}).click();
@@ -176,12 +182,17 @@ test("the main address opens handwriting and each activity has its own room", as
     await page.getByLabel("Room activity").selectOption("family");
     await expect(guest.locator(".activity-family")).toBeVisible();
     await expect(guest.getByRole("heading",{name:"Family chat"})).toBeVisible();
+    await page.getByRole("button",{name:"Send to chat"}).click();
+    await expect(guest.locator(".space-chat-list")).toContainText("What made you laugh this week?");
     await expect(page.getByRole("img",{name:"Drawing surface",exact:true})).toHaveCount(0);
     await page.getByRole("button",{name:"Send ❤️ reaction"}).click();
     await expect(guest.locator(".family-reaction")).toContainText("Alex sent ❤️");
     await page.screenshot({path:info.outputPath("family-room.png"),fullPage:true,animations:"disabled"});
     await page.getByRole("button",{name:"Movie night",exact:true}).click();
     await expect(guest.locator(".activity-watch")).toBeVisible();
+    await page.getByRole("button",{name:"Dim lights"}).click();
+    await expect(page.getByRole("button",{name:"Lights up"})).toBeVisible();
+    await expect(guest.getByRole("button",{name:"Dim lights"})).toBeVisible();
     await page.getByLabel("Room activity").selectOption("study");
     await expect(page.getByRole("img",{name:"Drawing surface",exact:true})).toBeVisible();
     await expect(page.locator('path[data-pen="calligraphy"]')).toHaveCount(1);

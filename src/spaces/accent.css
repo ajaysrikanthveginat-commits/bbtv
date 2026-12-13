@@ -1,0 +1,26 @@
+.room-accent {
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;width:fit-content;max-width:100%;
+  margin:12px 0;padding:6px 8px 6px 15px;border:1px solid var(--line);border-radius:22px;
+  background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--ink);
+  box-shadow:inset 0 1px #ffffff18,0 8px 25px -18px #16170c66;
+  font-size:14px;font-variant-numeric:tabular-nums;
+}
+.room-accent svg{width:18px;height:18px;color:var(--green)}
+.room-accent small{color:var(--soft);padding-right:7px}
+.room-accent button{min-height:38px;padding:0 14px;border-radius:30px;background:var(--green);color:var(--on-green);font-weight:650}
+.room-accent input{width:100px;accent-color:var(--green)}
+.activity-family .room-accent{width:100%;padding:14px;background:linear-gradient(115deg,#64422f,#362e24)}
+.activity-family .room-accent span{flex:1 1 205px;font:italic 500 24px/1.1 var(--italic);color:#fff3d9}
+.activity-family .room-accent button:first-of-type{background:transparent;color:#ffe6b3;border:1px solid #ffe6b355}
+.activity-meet .room-accent{border-radius:12px;border-left:3px solid #d5bb88}
+.activity-watch:has(.room-accent[data-dark=true]){background:#070707;--bg:#070707;--surface:#191919;--tint:#303030;--line:#474747}
+.activity-watch:has(.room-accent[data-dark=true]) :is(.room-nav,.space-board,.space-dock){background:#121212}
+.activity-watch:has(.room-accent[data-dark=true]) :is(.screen-projection,.room-presentation){background:black;box-shadow:0 0 45px #eca06320}
+@media(prefers-reduced-motion:no-preference){
+  .room-accent{animation:accent-arrive .4s ease-out}
+  .room-accent button,.activity-watch{transition:background-color .45s,transform .2s}
+  .room-accent button:hover{transform:translateY(-2px)}
+  .room-accent button:active{transform:scale(.96)}
+}
+@keyframes accent-arrive{from{opacity:0;transform:translateY(6px)}}
+@media(max-width:600px){.room-accent button{min-height:44px}.activity-family .room-accent span{flex-basis:80%}}

@@ -1,3 +1,4 @@
+import {RoomAccent} from "./RoomAccent";
 import {Wordmark} from "../components/Wordmark";
 import {CardShelf} from "./CardShelf";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -245,6 +246,7 @@ export default function Spaces() {
           <button aria-pressed={showDrawing} onClick={() => setShowDrawing(true)}>Whiteboard</button>
           <button aria-pressed={!showDrawing} onClick={() => setShowDrawing(false)}>{space.mode === "meet" ? "Discussion" : "Cameras"}</button>
         </div>}
+        <RoomAccent key={space.id+space.mode} mode={space.mode} online={r.online} sendChat={text=>r.send({type:"chat",text})}/>
         <CardShelf key={space.id+space.mode} space={space} send={r.send} host={host} online={r.online} offset={r.offset}/>
         <div className="media-stage">
           {drawingVisible && <Whiteboard drawing={space.drawing} ink={space.ink} writer={own?.writer || r.id} host={host} online={r.online} error={r.error} send={r.send}
