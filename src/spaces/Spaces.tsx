@@ -167,7 +167,7 @@ export default function Spaces() {
     r.leave();
   }
 
-  if (!space) return <div className="spaces-home" data-mood={mode}>
+  if (!space) return <div className="spaces-home" data-mood={mode} data-invite={!!invite}>
     <header className="spaces-nav">
       <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
       <a href={invite?"#space-setup":"#space-invite-url"} className="join-shortcut">{invite?"Join":"Join by link"}</a>
@@ -210,14 +210,14 @@ export default function Spaces() {
           <a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>
         </div>
       </section>
-      {!invite&&<div className="link-entry"><strong>Already invited?</strong>        <form onSubmit={event => { event.preventDefault(); setLinkError("");const id = pickInvite(joinURL); if (id) { r.setError(""); setInvite(id); setJoinURL(''); document.getElementById("space-name")?.focus(); } else setLinkError("Enter a room ID or a BBTV invite link."); }}>
+      {!invite&&<div className="link-entry"><strong>Already invited?</strong>        <form onSubmit={event => { event.preventDefault(); setLinkError("");const id = pickInvite(joinURL); if (id) { r.setError(""); setInvite(id); setJoinURL(''); requestAnimationFrame(()=>document.getElementById("space-name")?.focus()); } else setLinkError("Enter a room ID or a BBTV invite link."); }}>
           <label htmlFor="space-invite-url">Room ID or invite link</label>
           <div><input id="space-invite-url" value={joinURL} onChange={event => setJoinURL(event.target.value)} required placeholder="Paste a link or enter a room ID"/><button className="space-button" aria-label="Use invite"><ArrowRight size={18}/></button></div>
         </form>{linkError&&<p role="alert">{linkError}</p>}</div>}
       <section className="spaces-booking" id="space-setup" tabIndex={-1}>
         <div className="spaces-activities">
-          <h2>{invite ? "Your invitation" : "What brings you together?"}</h2>
-          {invite ? <p>Enter your name to join the activity your host chose. Everyone in the room can see its shared content.</p> : <div className="activity-grid" role="group" aria-label="Room activity">
+          <h2>{invite ? "You have a seat." : "What brings you together?"}</h2>
+          {invite ? <p>Your host chose the activity. Enter your name to join with your camera and mic off. Everyone in the room can see the shared content.</p> : <div className="activity-grid" role="group" aria-label="Room activity">
             {modes.map(key => { const activity = activities[key]; const Icon = activity.icon; return <button key={key} aria-pressed={mode === key} onPointerMove={trackPointer} onPointerLeave={resetPointer} onClick={() => setMode(key)}>
               <span className="activity-icon"><Icon size={19}/></span><span><strong>{activity.title}</strong><small>{activity.detail}</small></span>
             </button>; })}

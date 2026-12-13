@@ -136,3 +136,18 @@
  .link-entry form{display:grid;width:100%}
  .link-entry input{width:100%;min-width:0}
 }
+.spaces-home[data-invite=true] .spaces-home-main{display:grid;grid-template-columns:1fr 1fr;gap:6vw;width:min(90%,1200px);margin:24px auto;align-items:center}
+.spaces-home[data-invite=true] .spaces-booking{grid-area:1/1;grid-template-columns:1fr;width:100%;margin:0;border:0;gap:22px}
+.spaces-home[data-invite=true] .spaces-hero{width:100%;display:block}
+.spaces-home[data-invite=true] .spaces-hero-copy,.spaces-home[data-invite=true] .join-shortcut{display:none}
+.spaces-home[data-invite=true] .day-star{left:-7%}
+.spaces-home[data-invite=true] .spaces-activities p{max-width:42ch}
+.space-entry details{font-size:13px}
+.space-entry details summary{cursor:pointer}
+.space-entry details input{width:100%;max-width:100%}
+.keepsake a{color:#64341e;text-decoration:underline}
+@media(max-width:800px){
+ .spaces-home[data-invite=true] .spaces-home-main{grid-template-columns:minmax(0,1fr);margin-top:0}
+ .spaces-home[data-invite=true] .day-star{left:70%}
+ .spaces-home[data-invite=true] .spaces-booking{padding:8px 0 0}
+}

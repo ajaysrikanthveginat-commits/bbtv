@@ -243,7 +243,7 @@ export function roomSockets(app?: Express) {
             if (!validBody(c) || c.mode!==current.mode) throw new Error("Check the card and try again.");
             if(c.mode==="watch" && (!current.watch.url || c.source!==current.watch.url)) throw new Error("Choose a film first.");
             const {prompt,answer,lines,photo,mode,source,unlock}=c;
-            const cards=[...(current.cards || []),{id:randomUUID(),author:actor.name,prompt,answer,lines,photo,mode,source,unlock,replies:[]}];
+            const cards=[...(current.cards || []),{id:randomUUID(),createdAt:now,author:actor.name,prompt,answer,lines,photo,mode,source,unlock,replies:[]}];
             if(!validCards(cards)) throw new Error("The room shelf is full. Ask the host to remove a card.");
             save(room,{...current,cards});break;
           }

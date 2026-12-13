@@ -417,3 +417,19 @@ test("fresh visits and invitations never list earlier boards",async({page})=>{
   await expect(page.getByLabel("Your name")).toHaveValue("");
   await expect(page.getByText("Private project")).toHaveCount(0);
 });
+
+test("family story is dated and downloadable",async({page})=>{
+  await page.goto("/spaces?mode=family");
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByLabel("Room name").fill("Sunday call");
+  await page.getByRole("button",{name:"Create room",exact:true}).click();
+  await page.locator(".keepsake summary").click();
+  await page.getByLabel("Card question").fill("First holiday");
+  await page.getByLabel("Inside the card").fill("We all went to the beach.");
+  await page.getByRole("button",{name:"Save for the room"}).click();
+  await expect(page.locator(".keepsake time")).toBeVisible();
+  await page.getByRole("button",{name:"Unfold card"}).click();
+  const story=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Save story to device"}).click();
+  expect((await story).suggestedFilename()).toBe("BBTV-family-story.txt");
+});
