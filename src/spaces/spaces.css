@@ -1,19 +1,14 @@
-@font-face {
-  font-family:"Bricolage Grotesque"; src:url("/spaces-fonts/bricolage.woff2") format("woff2");
-  font-style:normal; font-weight:400 800; font-display:swap;
-}
-@font-face {
-  font-family:"Cormorant Garamond"; src:url("/spaces-fonts/cormorant-italic.woff2") format("woff2");
-  font-style:italic; font-weight:500; font-display:swap;
-}
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/fraunces/full-italic.css";
+@import "@fontsource-variable/dm-sans/wght.css";
 .spaces-home,.spaces-live {
   --bg:#f7f5ee; --ink:#212b22; --soft:#555e52; --line:#dcded3;
   --green:#254538; --on-green:#fffdf3; --surface:#fffdf7; --tint:#e9eddf;
   --glass-sheen:linear-gradient(155deg,#ffffff9c,transparent 55%);
   --glass-edge:#ffffffc7;
   --glass-shadow:0 14px 30px -24px #25392e86;
-  --type:"Bricolage Grotesque",system-ui,sans-serif;
-  --italic:"Cormorant Garamond",Georgia,serif;
+  --type:"DM Sans Variable",system-ui,sans-serif;
+  --italic:"Fraunces Variable",Georgia,serif;
   --ease:cubic-bezier(.22,1,.36,1);
   min-height:100dvh; background:var(--bg); color:var(--ink); font:400 15px/1.5 var(--type);
 }
