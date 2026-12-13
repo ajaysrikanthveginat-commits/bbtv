@@ -1,0 +1,47 @@
+.spaces-home{--light:#ffcd80;--accent:#274838;background:radial-gradient(ellipse at 83% 0%,color-mix(in srgb,var(--light) 23%,transparent),transparent 56%),#f8f5ed}
+.spaces-home[data-mood=family]{--light:#ff9958;--accent:#824231}
+.spaces-home[data-mood=watch]{--light:#f48372;--accent:#643637}
+.spaces-home[data-mood=meet]{--light:#a7cbff;--accent:#2c425c}
+.spaces-home .spaces-hero-photo,.spaces-home .spaces-hero-photo img{animation:none;transform:none}
+.spaces-hero-photo:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 81% 24%,var(--light),transparent 52%);opacity:.33;mix-blend-mode:soft-light}
+.spaces-home[data-mood=watch] .spaces-hero-photo img{filter:brightness(.68) saturate(.92)}
+.spaces-home[data-mood=meet] .spaces-hero-photo img{filter:saturate(.65)}
+.bb-pendant{position:absolute;right:7%;top:0;width:clamp(148px,19vw,285px);aspect-ratio:1;z-index:1;pointer-events:none;filter:drop-shadow(0 7px 17px color-mix(in srgb,var(--light) 65%,transparent))}
+.spaces-home .spaces-overline{text-transform:uppercase;color:var(--light)}
+.spaces-home .spaces-classic{border:1px solid #34302526;padding:0 16px;border-radius:30px;background:#ffffff59;font-weight:600}
+.mood-strip{position:absolute;z-index:3;right:26px;bottom:25px;display:flex;gap:3px;padding:5px;background:#201c18bc;border:1px solid #fff6d94a;border-radius:99px;box-shadow:0 8px 24px #1c100f38;backdrop-filter:blur(19px)}
+.mood-strip button{display:flex;align-items:center;gap:7px;padding:0 15px;min-height:44px;border-radius:99px;font-weight:600;font-size:14px;color:#fff6e6}
+.mood-strip [aria-pressed=true]{background:#fff2d7;color:#28231e}
+.spaces-home .activity-grid button{border-radius:19px;min-height:96px;padding:16px;background:#fffdf8a8}
+.spaces-home .activity-grid button[aria-pressed=true]{background:var(--accent);color:#fffaf0;border-color:transparent}
+.spaces-home .activity-grid button[aria-pressed=true] small{color:#fff5e1}
+.spaces-home .activity-grid button[aria-pressed=true] .activity-icon{background:#ffffff20;color:var(--light)}
+.spaces-home .space-entry{padding:21px;border-radius:23px;border:1px solid #e4ded2;background:#fffdf8;box-shadow:0 15px 40px -30px #40322160}
+.spaces-home .space-entry .solid{background:var(--accent);color:#fffaf0}
+.spaces-live .space-dock{box-shadow:0 12px 32px -18px #070c185c,inset 0 1px #ffffff38;backdrop-filter:blur(20px)}
+.spaces-live .keepsake{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.spaces-live .keepsake summary small{color:inherit;opacity:.83}
+@media(max-width:980px){
+ .spaces-home .spaces-hero-copy{padding-bottom:105px}
+ .mood-strip{right:auto;left:5%;bottom:22px}
+}
+@media(max-width:600px){
+ .spaces-home .spaces-hero-copy{padding-bottom:92px}
+ .spaces-home .spaces-classic{min-height:36px;padding:0 10px;font-size:12px}
+ .bb-pendant{right:1%;width:125px}
+ .mood-strip{left:4%;width:92%;bottom:17px;border-radius:20px}
+ .mood-strip button{flex:1;flex-direction:column;justify-content:center;gap:2px;font-size:11px;padding:0;border-radius:15px}
+ .spaces-home .activity-grid button{min-height:86px;padding:10px;border-radius:14px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .spaces-home .spaces-hero-photo img{transition:filter .8s}
+ .spaces-home .activity-grid button,.mood-strip button,.space-dock .space-button{transition:transform .38s cubic-bezier(.2,.9,.28,1.3),background-color .35s,color .35s}
+ .keepsake[open] .keepsake-body{transform-origin:top;animation:unfold-room .4s var(--ease)}
+ .space-seats>div{animation:take-seat .6s ease-out}
+ @keyframes unfold-room{from{opacity:0;transform:perspective(750px) rotateX(-10deg) translateY(-8px)}}
+ @keyframes take-seat{from{opacity:.4;filter:brightness(1.5)}}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .mood-strip button:hover,.space-dock .space-button:enabled:hover{transform:translateY(-4px) scale(1.045)}
+ .spaces-home .activity-grid button:hover{transform:perspective(600px) rotateX(calc((.5 - var(--pointer-y,.5))*8deg)) rotateY(calc((var(--pointer-x,.5) - .5)*9deg))}
+}
