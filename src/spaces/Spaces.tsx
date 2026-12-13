@@ -19,6 +19,8 @@ import "./spaces.css";
 import "./rooms.css";
 import "./daily.css";
 import "./lounge.css";
+import {Scene} from "./Scene";
+import "./studio.css";
 import { Pendant } from "./Pendant";
 
 const activities = {
@@ -170,6 +172,7 @@ export default function Spaces() {
   if (!space) return <div className="spaces-home" data-mood={mode}>
     <header className="spaces-nav">
       <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
+      <a href="#space-invite-url" className="join-shortcut">Join by link</a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
     </header>
     <main className="spaces-home-main">
@@ -233,8 +236,9 @@ export default function Spaces() {
     </header>
     <main className="room-workspace">
       <div className="room-main">
-        <div className="stage-heading">
-          <div><span className="spaces-overline">{space.mode === "study" ? "A LITTLE SPACE TO LEARN" : space.mode === "meet" ? "ROOM TO THINK TOGETHER" : space.mode === "family" ? "YOUR PEOPLE, ONE PLACE" : "CURRENT ACTIVITY"}</span>
+        <div className="stage-heading" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
+          <Scene key={space.mode} mode={space.mode}/>
+          <div><span className="spaces-overline">{space.mode === "study" ? "STUDY   /   01" : space.mode === "meet" ? "MEET   /   02" : space.mode === "family" ? "FAMILY   /   03" : "WATCH   /   04"}</span>
             <h1 key={presenter ? "presentation" : space.mode}>{presenter ? "Presentation" : space.mode === "family" ? "Family lounge" : space.mode === "meet" ? "Meeting room" : current.title}</h1></div>
           <label className="activity-picker"><span>Activity</span>
             <select aria-label="Room activity" value={space.mode} disabled={!host || !r.online} onChange={event => r.send({ type: "mode", mode: event.target.value as Mode })}>
@@ -242,11 +246,13 @@ export default function Spaces() {
             </select>
           </label>
         </div>
+        <div className="room-tools">
         {canDraw && !presenter && <div className="whiteboard-switch" role="group" aria-label="Room stage">
           <button aria-pressed={showDrawing} onClick={() => setShowDrawing(true)}>Whiteboard</button>
           <button aria-pressed={!showDrawing} onClick={() => setShowDrawing(false)}>{space.mode === "meet" ? "Discussion" : "Cameras"}</button>
         </div>}
         <RoomAccent key={"accent:"+space.id+":"+space.mode} mode={space.mode} online={r.online} sendChat={text=>r.send({type:"chat",text})}/>
+        </div>
         <CardShelf key={space.id+space.mode} space={space} send={r.send} host={host} online={r.online} offset={r.offset}/>
         <div className="media-stage">
           {drawingVisible && <Whiteboard drawing={space.drawing} ink={space.ink} writer={own?.writer || r.id} host={host} online={r.online} error={r.error} send={r.send}
