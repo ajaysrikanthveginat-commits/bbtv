@@ -1,3 +1,5 @@
+import {PrivateRooms} from "./PrivateRooms";
+import {clearRecent} from "./cache";
 import {validBackup} from "./documents";
 import {Meeting,FamilyTime} from "./Gather";
 import {RoomAccent} from "./RoomAccent";
@@ -7,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
 import { ArrowDownRight, ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, CircleHelp, Clapperboard, Copy, DoorOpen, Hand, Heart, LayoutGrid, Mic, MicOff, Monitor, Plus, Send, Video, VideoOff, StickyNote, X } from "lucide-react";
 import { capacity, modes, roomReactions, type Member, type Mode, type NoteKind, type RoomDocument } from "./protocol";
-import { readLocal, useRoom, writeLocal } from "./useRoom";
+import { clearCredentials, readLocal, useRoom, writeLocal } from "./useRoom";
 import { screenSoundHint } from "../shared/displayMedia";
 import { Screen, stamp } from "./Screen";
 import { Whiteboard } from "./Whiteboard";
@@ -214,6 +216,10 @@ export default function Spaces() {
           <label htmlFor="space-invite-url">Room ID or invite link</label>
           <div><input id="space-invite-url" value={joinURL} onChange={event => setJoinURL(event.target.value)} required placeholder="Paste a link or enter a room ID"/><button className="space-button" aria-label="Use invite"><ArrowRight size={18}/></button></div>
         </form>{linkError&&<p role="alert">{linkError}</p>}</div>}
+      {!invite&&<div className="private-entry"><PrivateRooms restore={(doc,display)=>{
+        setName(display);
+        r.begin({type:"create",title:doc.name,name:display,mode:doc.mode,restore:{format:"bbtv-room",document:doc}});
+      }}/></div>}
       <section className="spaces-booking" id="space-setup" tabIndex={-1}>
         <div className="spaces-activities">
           <h2>{invite ? "You have a seat." : "What brings you together?"}</h2>
@@ -246,7 +252,7 @@ export default function Spaces() {
         </form>
       </section>
       {!invite&&saved.length>0&&<div className="spaces-return">
-        {!invite&&<div><h2>Rooms you hosted this visit</h2><p>This list clears on refresh. Save a backup to keep a copy.</p><button className="space-text-button" onClick={()=>{setSaved([]);setSummaries([]);setName("")}}>Clear this list</button>{saved.length > 0 && <ul className="recent-rooms">{saved.map(room => <RoomCard key={room.id} room={room} summary={summaries.find(summary=>summary.id===room.id)} disabled={r.joining} onOpen={openSaved} onRestore={restoreCopy}/>)}</ul>}</div>}
+        {!invite&&<div><h2>Rooms you hosted this visit</h2><p>This list clears on refresh. Save a backup to keep a copy.</p><button className="space-text-button" onClick={()=>{clearRecent();clearCredentials();setSaved([]);setSummaries([]);setName("")}}>Clear this list</button>{saved.length > 0 && <ul className="recent-rooms">{saved.map(room => <RoomCard key={room.id} room={room} summary={summaries.find(summary=>summary.id===room.id)} disabled={r.joining} onOpen={openSaved} onRestore={restoreCopy}/>)}</ul>}</div>}
 
       </div>}
     </main>

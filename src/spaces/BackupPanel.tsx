@@ -1,3 +1,4 @@
+import {PrivateRooms} from "./PrivateRooms";
 import { useRef, useState } from "react";
 import { Download, History, Upload } from "lucide-react";
 import { downloadBackup } from "./cache";
@@ -13,8 +14,9 @@ export function BackupPanel({space,host,online,persistent,deviceBackup,history,s
   const [showHistory,setShowHistory]=useState(false);
   return <details className="room-backup-panel">
     <summary>Saving & backups</summary>
-    <p>{deviceBackup?"A recovery copy is saved on this device.":"Device recovery copy is unavailable in this browser."}</p>
+    <p>{deviceBackup?"Preview available until refresh.":"Device recovery copy is unavailable in this browser."}</p>
     {!persistent&&<p>The service is using temporary storage. Keep a downloaded backup for future visits.</p>}
+    <PrivateRooms space={space}/>
     <button className="space-button" onClick={()=>downloadBackup(roomDocument(space))}><Download size={15}/> Download room backup</button>
     {host&&<>
       <button className="space-button" disabled={!online} onClick={()=>input.current?.click()}><Upload size={15}/> Restore a backup</button>
