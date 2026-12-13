@@ -70,6 +70,8 @@ export interface Space {
   members: Member[];
   host: string;
   presenter: string;
+  inviteCode?:string;
+  turn?:{speaker:string;topic:string;until:number};
   chat: Chat[];
   drawing: Drawing;
   ink: InkStroke[];
@@ -91,6 +93,8 @@ export type RoomRequest =
   | { type:"card-remove"; id:string }
   | { type: "create"; title: string; name: string; mode: Mode; avatar?: AvatarProfile; restore?: RoomBackup }
   | { type: "join"; room: string; name: string; ownerKey?: string; avatar?: AvatarProfile; resumeKey?:string }
+  | { type:"turn";speaker:string;seconds:number;topic:string }
+  | { type:"handout";filename:string;data:string }
   | { type: "mode"; mode: Mode }
   | { type: "note"; text: string; kind: NoteKind; pin: boolean }
   | { type: "resolve"; id: string }
@@ -115,7 +119,8 @@ export type RoomRequest =
   | { type: "clock"; at: number };
 
 export type RoomEvent =
-  | { type: "joined"; id: string; room: string; ownerKey?: string; iceServers: RTCIceServer[]; persistent: boolean; resumeKey:string }
+  | { type:"handout";filename:string;data:string;author:string }
+  | { type: "joined";inviteCode:string;owner:boolean; id: string; room: string; ownerKey?: string; iceServers: RTCIceServer[]; persistent: boolean; resumeKey:string }
   | { type: "state"; space: Space; now: number }
   | { type: "ink"; revision: number; stroke: InkStroke; finished: boolean; version: number; updatedAt: number }
   | { type: "reaction"; id: string; emoji: string; name: string; avatar?: AvatarProfile }

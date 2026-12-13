@@ -88,10 +88,9 @@ test("device checks, pages, recovery, and returning room cards work together",as
     await expect(page.getByRole("button",{name:"Page 2",exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Previous saved versions",exact:true}).click();
     await expect(page.locator(".room-version-list button")).toHaveCount(3);
-    const socket=page.waitForEvent("websocket");
+    const socket=page.waitForEvent("websocket").then(connection=>connection.waitForEvent("framereceived",event=>String(event.payload).includes('"type":"state"')));
     await page.getByRole("button",{name:"Reconnect call",exact:true}).click();
-    const connection=await socket;
-    await connection.waitForEvent("framereceived",event=>String(event.payload).includes('"type":"state"'));
+    await socket;
     await expect(page.getByText("2 of 4 seats")).toBeVisible();
     await expect(page.locator("[data-stroke]")).toHaveCount(1);
     await page.getByRole("button",{name:"Undo your last stroke",exact:true}).click();
@@ -169,7 +168,15 @@ test("the main address opens handwriting and each activity has its own room", as
     expect((await downloaded).suggestedFilename()).toBe("BBTV-whiteboard.png");
     await page.getByLabel("Room activity").selectOption("meet");
     await expect(guest.locator(".activity-meet")).toBeVisible();
+    await page.getByLabel("Discussion topic").fill("Design review");
+    await page.getByLabel("Choose speaker").selectOption({label:"Sam"});
+    await page.getByLabel("Speaking time").selectOption("120");
     await page.getByRole("button",{name:"Start timer",exact:true}).click();
+    await expect(guest.locator(".round-top")).toContainText("Design review");
+    await expect(guest.locator(".round-top")).toContainText("Sam");
+    await expect(guest.getByRole("timer")).toHaveText(/^(2:00|1:5[0-9])$/);
+    await page.getByLabel("Send a handout").setInputFiles({name:"deck.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4")});
+    await expect(guest.getByRole("button",{name:"Download deck.pdf from Alex"})).toBeVisible();
     await expect(page.getByRole("button",{name:"Reset timer",exact:true})).toBeVisible();
     await expect(page.getByLabel("Rain volume")).toHaveCount(0);
     await expect(page.locator("textarea")).toHaveCount(0);
@@ -182,6 +189,10 @@ test("the main address opens handwriting and each activity has its own room", as
     await page.getByLabel("Room activity").selectOption("family");
     await expect(guest.locator(".activity-family")).toBeVisible();
     await expect(guest.getByRole("heading",{name:"Family chat"})).toBeVisible();
+    await page.getByText("Same time next week?").click();
+    const event=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Save calendar reminder"}).click();
+    expect((await event).suggestedFilename()).toBe("Family-catch-up.ics");
     await page.getByRole("button",{name:"Send to chat"}).click();
     await expect(guest.locator(".space-chat-list")).toContainText("What made you laugh this week?");
     await expect(page.getByRole("img",{name:"Drawing surface",exact:true})).toHaveCount(0);
@@ -387,4 +398,22 @@ test("movie night syncs across browsers and returns to saved moments", async ({p
   } finally {
     await context.close();
   }
+});
+
+test("fresh visits and invitations never list earlier boards",async({page})=>{
+  await page.goto("/");
+  await page.evaluate(()=>{
+    localStorage.setItem("bbtv.name","Previous guest");
+    localStorage.setItem("bbtv.spaces",JSON.stringify([{id:"a".repeat(24),name:"Private project",mode:"study"}]));
+  });
+  await page.reload();
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+  await expect(page.locator(".recent-room")).toHaveCount(0);
+  await page.getByLabel("Room ID or invite link").fill("a".repeat(24));
+  await page.getByRole("button",{name:"Use invite"}).click();
+  await expect(page.getByRole("button",{name:"Join room",exact:true})).toBeVisible();
+  await expect(page.locator(".recent-room")).toHaveCount(0);
+  await page.goto("/spaces?space="+"b".repeat(24));
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+  await expect(page.getByText("Private project")).toHaveCount(0);
 });

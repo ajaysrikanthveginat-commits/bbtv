@@ -1,3 +1,4 @@
+import {familyMail} from "./familyMail";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,7 +11,7 @@ import { defaultAvatar, migrateDocument, restoreContent, validAvatar, validBacku
 
 import {validBody,validCards} from "./cards";
 type Saved = RoomDocument;
-type Live = { space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,string> };
+type Live = { inviteCode:string;turn?:Space["turn"]; space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,string> };
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const code = /^[a-f0-9]{24}$/;
 const trim = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -27,7 +28,9 @@ export function roomSockets(app?: Express) {
   const trimVersions = db.prepare("DELETE FROM room_backups WHERE room = ? AND version NOT IN (SELECT version FROM room_backups WHERE room = ? ORDER BY version DESC LIMIT 3)");
   const versions = db.prepare("SELECT version, at FROM room_backups WHERE room = ? ORDER BY version DESC");
   const oldVersion = db.prepare("SELECT document FROM room_backups WHERE room = ? AND version = ?");
+  const invites=new Map<string,string>();
   const live = new Map<string, Live>();
+  const stopMail=app&&familyMail(app,code=>live.get(invites.get(code)||"")?.space.mode==="family");
   const server = new WebSocketServer({ noServer: true, maxPayload: 1_500_000 });
   let backingUp = false;
   let closing = false;
@@ -49,8 +52,8 @@ export function roomSockets(app?: Express) {
   app?.post("/api/spaces/summary",(request,response) => {
     const ids:string[] = Array.isArray(request.body?.ids) ? [...new Set<string>(request.body.ids.filter((id:unknown):id is string => typeof id === "string" && code.test(id)))].slice(0,6) : [];
     response.set("Cache-Control","no-store").json(ids.map(id => {
-      const record = load.get(id) as {document:string}|undefined;
-      if (!record) return {id,exists:false,people:0};
+      const record = load.get(id) as {document:string;owner:string}|undefined;
+      if (!record || hash(trim(request.body.keys?.[id],52))!==record.owner) return {id,exists:false,people:0};
       const document = live.get(id)?.space || migrateDocument(JSON.parse(record.document));
       const unresolved = document.notes.filter(note => note.kind === "question" && !note.done);
       return {id,exists:true,name:document.name,mode:document.mode,people:live.get(id)?.clients.size||0,updatedAt:document.updatedAt,questions:unresolved.length,firstQuestion:unresolved[0]?.text};
@@ -67,12 +70,12 @@ export function roomSockets(app?: Express) {
   }
   function host(room: Live) {
     const members = [...room.clients.values()];
-    return (members.find(m => m.owner) || members[0])?.id ?? "";
+    return members.find(m => m.owner)?.id ?? "";
   }
   function broadcast(room: Live) {
     const event: RoomEvent = {
       type: "state", now: Date.now(),
-      space: { ...room.space, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id) },
+      space: { ...room.space, inviteCode:room.inviteCode,turn:room.turn, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id) },
     };
     room.clients.forEach((_, ws) => send(ws, event));
   }
@@ -119,12 +122,13 @@ export function roomSockets(app?: Express) {
     });
   }, 25_000);
   heartbeat.unref();
-  server.on("close", () => { closing=true;clearInterval(heartbeat); clearInterval(backupTimer); if (!backingUp) db.close(); });
+  server.on("close", () => { closing=true;stopMail?.();clearInterval(heartbeat); clearInterval(backupTimer); if (!backingUp) db.close(); });
 
   server.on("connection", (ws, request) => {
     let room: Live | undefined;
     let actor: Member | undefined;
     let messages = 0;
+    let sharedAt=0;
     let reactedAt = 0;
     let pointedAt = 0;
     let windowEnds = Date.now() + 1000;
@@ -136,7 +140,7 @@ export function roomSockets(app?: Express) {
       if (room.presenter === actor.id) room.presenter = "";
       try { finishInk(room, actor.id); resetPlayback(room); } catch (error) { room.ink.delete(actor.id); console.error("Failed to save paused room", error); }
       if (room.clients.size) broadcast(room);
-      else live.delete(room.space.id);
+      else {invites.delete(room.inviteCode);live.delete(room.space.id);}
     });
     ws.on("message", raw => {
       let actionType: string | undefined;
@@ -179,10 +183,14 @@ export function roomSockets(app?: Express) {
             id = trim(action.room, 30).toLowerCase();
             if (!code.test(id)) throw new Error("Use a BBTV Spaces invite link.");
           }
+          const byInvite=invites.get(id);
+          if(byInvite) id=byInvite;
           const stored = load.get(id) as { owner: string; document: string } | undefined;
-          if (!stored) throw new Error("That room couldn’t be found. Check the invite link.");
+          const candidate = ownerKey || (action.type === "join" ? trim(action.ownerKey, 52) : "");
+          const verified=!!stored && !!candidate && hash(candidate)===stored.owner;
+          if (!stored || (!verified && !byInvite)) throw new Error("This invite is invalid or has ended. Ask the host for a new link.");
           const saved = migrateDocument(JSON.parse(stored.document) as Saved);
-          const target: Live = live.get(id) || { space: saved, clients: new Map(), presenter: "", chat: [], ink: new Map(), redo:new Map(),sessions:new Map() };
+          const target: Live = live.get(id) || { inviteCode:randomBytes(12).toString("hex"), space: saved, clients: new Map(), presenter: "", chat: [], ink: new Map(), redo:new Map(),sessions:new Map() };
           const resumeKey=action.type==="join"&&typeof action.resumeKey==="string"&&/^[a-f0-9]{48}$/.test(action.resumeKey)?action.resumeKey:randomBytes(24).toString("hex");
           const resumed=target.sessions.get(hash(resumeKey));
           if(resumed)for(const [previous,member] of target.clients)if(member.id===resumed){
@@ -191,8 +199,7 @@ export function roomSockets(app?: Express) {
             previous.close(4001,"Session reconnected");
           }
           if (target.clients.size >= capacity) throw new Error("All four seats are taken. Try again when someone leaves.");
-          const candidate = ownerKey || (action.type === "join" ? trim(action.ownerKey, 52) : "");
-          const owner = !!candidate && hash(candidate) === stored.owner && ![...target.clients.values()].some(member => member.owner);
+          const owner = verified && ![...target.clients.values()].some(member => member.owner);
           resetPlayback(target);
           room = target;
           const writer = hash("writer:" + id + ":" + resumeKey);
@@ -206,7 +213,8 @@ export function roomSockets(app?: Express) {
             room.sessions.delete(expired[0]);
           }
           live.set(id, room);
-          send(ws, { type: "joined", id: actor.id, room: id, ownerKey, iceServers, persistent: !!process.env.BBTV_DATABASE && filename !== ":memory:",resumeKey });
+          invites.set(room.inviteCode,id);
+          send(ws, { type: "joined", inviteCode:room.inviteCode,owner,id: actor.id, room: id, ownerKey, iceServers, persistent: !!process.env.BBTV_DATABASE && filename !== ":memory:",resumeKey });
           broadcast(room);
           return;
         }
@@ -214,6 +222,22 @@ export function roomSockets(app?: Express) {
         const isHost = host(room) === actor.id;
         const requireHost = () => { if (!isHost) throw new Error("The person hosting this session controls that."); };
         switch (action.type) {
+          case "turn":
+            requireHost();
+            if(current.mode!=="meet")return;
+            if(action.seconds===0){room.turn=undefined;break}
+            if(![30,60,120,180,300,600].includes(action.seconds)||!Array.from(room.clients.values()).some(m=>m.id===action.speaker))throw new Error("Choose a speaker and time.");
+            room.turn={speaker:action.speaker,topic:trim(action.topic,120),until:now+action.seconds*1000};
+            break;
+          case "handout":{
+            const filename=trim(action.filename,90);
+            if(current.mode!=="meet"||now-sharedAt<5000||!(/^[a-z0-9 _().-]+\.(pdf|pptx)$/i.test(filename))||typeof action.data!=="string"||!action.data.length||action.data.length>1398104||!/^[A-Za-z0-9+/]+=*$/.test(action.data))throw new Error("Use a PDF or PPTX up to 1 MB. Wait five seconds between files.");
+            const bytes=Buffer.from(action.data,"base64");
+            if(bytes.length>1048576||(/\.pdf$/i.test(filename)?bytes.toString("latin1",0,5)!=="%PDF-":bytes.readUInt16LE(0)!==0x4b50))throw new Error("Check the file format.");
+            sharedAt=now;
+            const event:RoomEvent={type:"handout",filename,data:action.data,author:actor.name};
+            room.clients.forEach((_,peer)=>send(peer,event));return;
+          }
           case "card-save": {
             const c = action.card;
             if (!validBody(c) || c.mode!==current.mode) throw new Error("Check the card and try again.");
@@ -237,6 +261,7 @@ export function roomSockets(app?: Express) {
             requireHost();
             if (!modes.includes(action.mode)) return;
             if (current.mode === action.mode) return;
+            room.turn=undefined;
             for (const author of room.ink.keys()) finishInk(room, author);
             save(room, { ...room.space, mode: action.mode, watch: { ...current.watch, position: watchPosition(current.watch, now), playing: false, ready: [], revision: current.watch.revision + 1 } });
             break;

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {CloudRain, LampDesk, MessageCircle, Timer} from "lucide-react";
+import {CloudRain, LampDesk, MessageCircle} from "lucide-react";
 import type {Mode} from "./protocol";
 import "./accent.css";
 
@@ -53,24 +53,6 @@ function Rain(){
     }}/>}<small>{error?"Audio unavailable":"Only you hear this"}</small></>;
 }
 
-function Turn(){
-  const [end,setEnd]=useState(0);
-  const [left,setLeft]=useState(60);
-  useEffect(()=>{
-    if(!end)return;
-    const tick=()=>{
-      const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
-      setLeft(remaining);
-      if(!remaining)setEnd(0);
-    };
-    const id=setInterval(tick,200);
-    return ()=>clearInterval(id);
-  },[end]);
-  return <><Timer/><span>Speaker · {left===60?"1:00":"0:"+String(left).padStart(2,"0")}</span>
-    <button onClick={()=>{setEnd(end?0:Date.now()+60000);setLeft(60)}}>{end?"Reset timer":"Start timer"}</button>
-    <small role="status">{left?"Your timer":"Time’s up"}</small></>;
-}
-
 const questions=[
   "What made you laugh this week?",
   "Which family recipe should we cook together?",
@@ -84,7 +66,7 @@ export function RoomAccent({mode,sendChat,online}:{mode:Mode;sendChat:(text:stri
   const [dark,setDark]=useState(false);
   const next=()=>setIndex(i=>(i+1)%questions.length);
   return <div className="room-accent" data-dark={dark}>
-    {mode==="study"?<Rain/>:mode==="meet"?<Turn/>:mode==="family"?
+    {mode==="study"?<Rain/>:mode==="family"?
       <><MessageCircle/><span>{questions[index]}</span><button onClick={next}>Another</button>
         <button disabled={!online} onClick={()=>{if(sendChat(questions[index]))next()}}>Send to chat</button></>:
       <><LampDesk/><button aria-pressed={dark} onClick={()=>setDark(!dark)}>{dark?"Lights up":"Dim lights"}</button><small>Your screen only</small></>}

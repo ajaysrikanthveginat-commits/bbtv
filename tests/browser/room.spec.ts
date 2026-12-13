@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('entry, invitation, two-person chat, cinema mode, and session recovery', async ({page,browser}, testInfo) => {
   await page.goto('/classic');
-  await expect(page.getByRole('heading',{level:1})).toContainText('A night');
+  await expect(page.getByRole('heading',{level:1})).toContainText('Watch it');
   await page.getByRole('button', {name: 'Play the preview'}).click();
   await expect(page.getByRole('dialog', {name: 'BBTV preview'})).toBeVisible();
   await expect.poll(() => page.locator("dialog[aria-label='BBTV preview'] video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);

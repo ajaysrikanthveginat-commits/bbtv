@@ -110,3 +110,29 @@
  .spaces-home .spaces-classic svg{display:none}
  .spaces-home .spaces-classic,.spaces-nav .join-shortcut{font-size:11px}
 }
+.link-entry{display:flex;align-items:center;gap:24px;width:min(90%,1440px);margin:36px auto 0;border-block:1px solid #31281933;padding:22px 0;flex-wrap:wrap}
+.link-entry strong{font:470 clamp(24px,3vw,42px)/1.2 var(--italic);letter-spacing:-.04em}
+.link-entry form,.link-entry form div,.round-top,.round form,.family-date summary,.round summary{display:flex;align-items:center;gap:10px;min-width:0}
+.link-entry form{margin-left:auto}
+.link-entry input{width:min(29vw,370px);scroll-margin-block:140px}
+.link-entry label{font-weight:650;font-size:13px}
+.link-entry + .spaces-booking{margin-top:0;border:0}
+.round,.family-date{padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);margin-bottom:12px;overflow-wrap:anywhere}
+.round-top,.round form{flex-wrap:wrap}
+.round-top b{margin-left:auto;font:650 26px/1.1 var(--type);font-variant-numeric:tabular-nums;color:#f9d794}
+.round-top .ending{color:#ffae99}
+.round form{margin:14px 0}
+.round form input{flex:2 1 210px}
+.round select{flex:1 1 88px;max-width:100%}
+.round summary,.family-date summary{cursor:pointer;font-weight:650;min-height:36px}
+.round input,.round button,.round select{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.round input[type=file]{margin:8px 0}
+.round p,.family-date p{font-size:14px;color:var(--soft);margin:10px 0}
+.family-date strong{margin-left:10px}
+.family-date div{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:15px 0}
+.family-date a{text-decoration:underline}
+@media(max-width:870px){
+ .link-entry{gap:12px;margin-top:20px}
+ .link-entry form{display:grid;width:100%}
+ .link-entry input{width:100%;min-width:0}
+}

@@ -1,3 +1,5 @@
+import {validBackup} from "./documents";
+import {Meeting,FamilyTime} from "./Gather";
 import {RoomAccent} from "./RoomAccent";
 import {Wordmark} from "../components/Wordmark";
 import {CardShelf} from "./CardShelf";
@@ -30,9 +32,6 @@ const activities = {
   watch: { title: "Watch", detail: "Press play on the same screen", icon: Clapperboard, board: "Shared moments", description: "Pin scenes while you watch and jump back to them together." },
 };
 type SavedRoom = { id: string; name: string; mode: Mode };
-const savedRooms = (): SavedRoom[] => {
-  try { const rooms = JSON.parse(readLocal("bbtv.spaces")); return Array.isArray(rooms) ? rooms : []; } catch { return []; }
-};
 const getInvite = () => new URLSearchParams(location.search).get("space") || "";
 
 function trackPointer(event: PointerEvent<HTMLElement>) {
@@ -79,11 +78,12 @@ function Tile({ member, stream, own, focused, onFocus }: { member: Member; strea
 export default function Spaces() {
   const r = useRoom();
   const [invite, setInvite] = useState(getInvite);
-  const [name, setName] = useState(() => readLocal("bbtv.name"));
+  const [name, setName] = useState("");
   const [title, setTitle] = useState("");
-  const [mode, setMode] = useState<Mode>("study");
+  const [mode, setMode] = useState<Mode>(()=>modes.find(m=>m===new URLSearchParams(location.search).get("mode"))||"study");
   const [joinURL, setJoinURL] = useState("");
-  const [saved, setSaved] = useState(savedRooms);
+  const [linkError,setLinkError]=useState("");
+  const [saved, setSaved] = useState<SavedRoom[]>([]);
   const [panel, setPanel] = useState<"board" | "chat">("board");
   const [note, setNote] = useState("");
   const [kind, setKind] = useState<NoteKind>("note");
@@ -105,30 +105,28 @@ export default function Spaces() {
   const own = space?.members.find(m => m.id === r.id);
   const host = space?.host === r.id;
   const current = activities[space?.mode ?? mode];
-  const inviteURL = space ? `${location.origin}/spaces?space=${space.id}` : "";
+  const inviteURL = space ? `${location.origin}/spaces?space=${space.inviteCode}` : "";
   const presenter = space?.members.find(m => m.id === space.presenter);
   const canDraw = space?.mode === "study" || space?.mode === "meet";
   const drawingVisible = canDraw && showDrawing && !presenter;
   useEffect(() => {
-    if (!space) return;
-    const recent = [{ id: space.id, name: space.name, mode: space.mode }, ...savedRooms().filter(room => room.id !== space.id)].slice(0, 6);
-    writeLocal("bbtv.spaces", JSON.stringify(recent));
-    setSaved(recent);
-  }, [space?.id, space?.mode, space?.name]);
+    if(!space||!own?.owner)return;
+    setSaved(previous=>[{id:space.id,name:space.name,mode:space.mode},...previous.filter(item=>item.id!==space.id)].slice(0,6));
+  },[space?.id,space?.mode,space?.name,own?.owner]);
   useEffect(()=>{
-    if(space||!saved.length)return;
+    if(space||invite||!saved.length)return;
     let active=true;
     const controller=new AbortController();
     async function refresh() {
       try {
         const response=await fetch("/api/spaces/summary",{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({ids:saved.map(room=>room.id)}),signal:controller.signal,cache:"no-store"});
+          body:JSON.stringify({ids:saved.map(room=>room.id),keys:Object.fromEntries(saved.map(room=>[room.id,readLocal("bbtv.owner."+room.id)]))}),signal:controller.signal,cache:"no-store"});
         if(response.ok&&active)setSummaries(await response.json());
       } catch {}
     }
     void refresh();const timer=setInterval(()=>void refresh(),12000);
     return ()=>{active=false;controller.abort();clearInterval(timer);};
-  },[saved,!!space]);
+  },[saved,!!space,invite]);
   useEffect(() => { if (panel === "chat") chatEnd.current?.parentElement?.scrollTo({ top: chatEnd.current.parentElement.scrollHeight }); }, [space?.chat.length, panel]);
   useEffect(() => { setPanel(space?.mode === "family" ? "chat" : "board"); setShowDrawing(true); }, [space?.mode]);
 
@@ -153,7 +151,7 @@ export default function Spaces() {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (invite) {
-      r.begin({ type: "join", room: invite, name, ownerKey: readLocal("bbtv.owner." + invite) });
+      r.begin({ type: "join", room: invite, name });
     } else {
       r.begin({ type: "create", title, name, mode });
     }
@@ -165,14 +163,14 @@ export default function Spaces() {
   function leave() {
     shareDialog.current?.close();
     history.replaceState({}, "", "/spaces");
-    setInvite(""); setPanel("board"); setFocus(false); setNote(""); setChat("");
+    setTitle("");setInvite(""); setPanel("board"); setFocus(false); setNote(""); setChat("");
     r.leave();
   }
 
   if (!space) return <div className="spaces-home" data-mood={mode}>
     <header className="spaces-nav">
       <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
-      <a href="#space-invite-url" className="join-shortcut">Join by link</a>
+      <a href={invite?"#space-setup":"#space-invite-url"} className="join-shortcut">{invite?"Join":"Join by link"}</a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
     </header>
     <main className="spaces-home-main">
@@ -212,31 +210,45 @@ export default function Spaces() {
           <a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>
         </div>
       </section>
+      {!invite&&<div className="link-entry"><strong>Already invited?</strong>        <form onSubmit={event => { event.preventDefault(); setLinkError("");const id = pickInvite(joinURL); if (id) { r.setError(""); setInvite(id); setJoinURL(''); document.getElementById("space-name")?.focus(); } else setLinkError("Enter a room ID or a BBTV invite link."); }}>
+          <label htmlFor="space-invite-url">Room ID or invite link</label>
+          <div><input id="space-invite-url" value={joinURL} onChange={event => setJoinURL(event.target.value)} required placeholder="Paste a link or enter a room ID"/><button className="space-button" aria-label="Use invite"><ArrowRight size={18}/></button></div>
+        </form>{linkError&&<p role="alert">{linkError}</p>}</div>}
       <section className="spaces-booking" id="space-setup" tabIndex={-1}>
         <div className="spaces-activities">
-          <h2>{invite ? "Your invitation" : "What are you here to do?"}</h2>
-          {invite ? <p>Use the same invitation next time to return to this room and its saved notes.</p> : <div className="activity-grid" role="group" aria-label="Room activity">
+          <h2>{invite ? "Your invitation" : "What brings you together?"}</h2>
+          {invite ? <p>Enter your name to join the activity your host chose. Everyone in the room can see its shared content.</p> : <div className="activity-grid" role="group" aria-label="Room activity">
             {modes.map(key => { const activity = activities[key]; const Icon = activity.icon; return <button key={key} aria-pressed={mode === key} onPointerMove={trackPointer} onPointerLeave={resetPointer} onClick={() => setMode(key)}>
               <span className="activity-icon"><Icon size={19}/></span><span><strong>{activity.title}</strong><small>{activity.detail}</small></span>
             </button>; })}
           </div>}
         </div>
         <form className="space-entry" onSubmit={submit}>
-          <label htmlFor="space-name">Your name</label><input id="space-name" required value={name} onChange={event => setName(event.target.value)} maxLength={32} placeholder="e.g. Alex" autoComplete="given-name"/>
+          <label htmlFor="space-name">Your name</label><input id="space-name" required value={name} onChange={event => setName(event.target.value)} maxLength={32} placeholder="e.g. Alex" autoComplete="off"/>
           {!invite && <><label htmlFor="space-title">Room name</label><input id="space-title" required value={title} onChange={event => setTitle(event.target.value)} maxLength={64} placeholder="e.g. Friday study group"/></>}
           <button type="button" className="space-text-button device-check-action" onClick={()=>setCheckDevices(true)}><Video size={15}/> Check camera & microphone</button>
           <button className="space-button solid" disabled={r.joining || !name.trim() || (!invite && !title.trim())}>{r.joining ? "Opening…" : invite ? "Join room" : "Create room"}<ArrowRight size={17}/></button>
+          {!invite&&<details><summary>Open a downloaded backup</summary>
+            <p>Enter your name first. This creates a separate room with a new invite.</p>
+            <input aria-label="Open backup" type="file" accept=".json" onChange={async event=>{
+              const file=event.currentTarget.files?.[0];event.currentTarget.value="";
+              if(!file)return;
+              try{
+                if(file.size>1400000)throw new Error();
+                const doc=JSON.parse(await file.text());
+                if(!validBackup(doc))throw new Error();
+                restoreCopy(doc.document);
+              }catch{r.setError("Choose a valid BBTV room backup.")}
+            }}/>
+          </details>}
           {r.error && <p role="alert" className="space-error">{r.error}</p>}
           {invite && <button type="button" className="space-text-button" onClick={() => { setInvite(""); r.leave(); history.replaceState({}, "", "/spaces"); }}>Create your own room instead</button>}
         </form>
       </section>
-      <div className="spaces-return">
-        <div><h2>Return to a room</h2>{saved.length === 0 && <p>Rooms you open on this device appear here.</p>}{saved.length > 0 && <ul className="recent-rooms">{saved.map(room => <RoomCard key={room.id} room={room} summary={summaries.find(summary=>summary.id===room.id)} disabled={r.joining} onOpen={openSaved} onRestore={restoreCopy}/>)}</ul>}</div>
-        <form onSubmit={event => { event.preventDefault(); const id = pickInvite(joinURL); if (id) { r.setError(""); setInvite(id); document.getElementById("space-name")?.focus(); } else r.setError("Paste an invitation link from this BBTV site."); }}>
-          <label htmlFor="space-invite-url">Have an invite link?</label>
-          <div><input id="space-invite-url" value={joinURL} onChange={event => setJoinURL(event.target.value)} required placeholder="Paste the room link"/><button className="space-button" aria-label="Use invite"><ArrowRight size={18}/></button></div>
-        </form>
-      </div>
+      {!invite&&saved.length>0&&<div className="spaces-return">
+        {!invite&&<div><h2>Rooms you hosted this visit</h2><p>This list clears on refresh. Save a backup to keep a copy.</p><button className="space-text-button" onClick={()=>{setSaved([]);setSummaries([]);setName("")}}>Clear this list</button>{saved.length > 0 && <ul className="recent-rooms">{saved.map(room => <RoomCard key={room.id} room={room} summary={summaries.find(summary=>summary.id===room.id)} disabled={r.joining} onOpen={openSaved} onRestore={restoreCopy}/>)}</ul>}</div>}
+
+      </div>}
     </main>
     {checkDevices&&<DevicePreview onClose={()=>setCheckDevices(false)}/>}
   </div>;
@@ -266,8 +278,10 @@ export default function Spaces() {
           <button aria-pressed={showDrawing} onClick={() => setShowDrawing(true)}>Whiteboard</button>
           <button aria-pressed={!showDrawing} onClick={() => setShowDrawing(false)}>{space.mode === "meet" ? "Discussion" : "Cameras"}</button>
         </div>}
-        <RoomAccent key={"accent:"+space.id+":"+space.mode} mode={space.mode} online={r.online} sendChat={text=>r.send({type:"chat",text})}/>
+        {space.mode!=="meet"&&<RoomAccent key={"accent:"+space.id+":"+space.mode} mode={space.mode} online={r.online} sendChat={text=>r.send({type:"chat",text})}/>}
         </div>
+        {space.mode==="meet"&&<Meeting space={space} send={r.send} host={host} online={r.online} offset={r.offset} file={r.file}/>}
+        {space.mode==="family"&&<FamilyTime invite={space.inviteCode||""}/>}
         <CardShelf key={space.id+space.mode} space={space} send={r.send} host={host} online={r.online} offset={r.offset}/>
         <div className="media-stage">
           {drawingVisible && <Whiteboard drawing={space.drawing} ink={space.ink} writer={own?.writer || r.id} host={host} online={r.online} error={r.error} send={r.send}
@@ -352,13 +366,14 @@ export default function Spaces() {
             <button className="space-icon" aria-label="Send message" disabled={!r.online || !chat.trim()}><Send size={18}/></button>
           </form>
         </>}
-        <BackupPanel space={space} host={host} online={r.online} persistent={r.persistent} deviceBackup={r.deviceBackup} history={r.history} send={r.send}/>
+        {own?.owner&&<BackupPanel space={space} host={host} online={r.online} persistent={r.persistent} deviceBackup={r.deviceBackup} history={r.history} send={r.send}/>}
       </aside>
     </main>
     <dialog ref={shareDialog} className="space-invite" aria-labelledby="space-invite-heading">
       <button className="space-icon invite-close" aria-label="Close invite" onClick={() => shareDialog.current?.close()}><X size={19}/></button>
       <span className="spaces-overline">ROOM INVITATION</span><h2 id="space-invite-heading">Pull up a seat.</h2>
-      <p>Anyone with this link can join the room and read its board. Keep this link within your group.</p>{!r.persistent && <p className="space-pilot-note">Pilot rooms may reset when the site restarts.</p>}
+      <p>Anyone with this link can see the shared board, notes and cards in this room. It expires when everyone leaves. Create a new room for a new group.</p>{!r.persistent && <p className="space-pilot-note">Pilot rooms may reset when the site restarts.</p>}
+      <p>Room ID <code>{space.inviteCode}</code></p>
       <label>Room invite link<input readOnly value={inviteURL} onFocus={event => event.target.select()}/></label>
       <button className="space-button solid" onClick={() => void copyInvite()}>{copy ? <Check size={17}/> : <Copy size={17}/>} {copy ? "Copied" : "Copy invite link"}</button>
     </dialog>
