@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('study explanation can be saved, replayed and answered',async({page})=>{
  await page.goto('/spaces'); await page.getByLabel('Your name').fill('Alex'); await page.getByLabel('Room name').fill('Card test');
  await page.getByRole('button',{name:'Create room',exact:true}).click();
- await page.getByLabel('Room activity').selectOption('study');
+ await page.getByRole('combobox',{name:'Room activity'}).selectOption('study');
  await page.locator('.keepsake summary').click();
  await page.getByLabel('Card question').fill('How do we distribute?');
  const box=await page.getByLabel('Handwriting pad').boundingBox(); if(!box)throw Error('Missing pad');
