@@ -75,7 +75,7 @@ test("device checks, pages, recovery, and returning room cards work together",as
     await paper.hover({position:{x:95,y:90}});
     await expect(guest.locator("[data-pointer]")).toHaveCount(1);
     await page.locator(".room-backup-panel summary").click();
-    await expect(page.getByText("A recovery copy is saved on this device.")).toBeVisible();
+    await expect(page.getByText("Preview available until refresh.")).toBeVisible();
     const file=page.waitForEvent("download");
     await page.getByRole("button",{name:"Download room backup",exact:true}).click();
     const backup=await file;const path=info.outputPath("room-backup.json");await backup.saveAs(path);
@@ -432,4 +432,37 @@ test("family story is dated and downloadable",async({page})=>{
   const story=page.waitForEvent("download");
   await page.getByRole("button",{name:"Save story to device"}).click();
   expect((await story).suggestedFilename()).toBe("BBTV-family-story.txt");
+});
+
+test("a private room survives reload and opens with a fresh invite",async({page})=>{
+  await page.goto("/spaces");
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByLabel("Room name").fill("Private rehearsal");
+  await page.getByRole("button",{name:"Create room",exact:true}).click();
+  const first=await invite(page);
+  await page.locator(".room-backup-panel summary").click();
+  await page.getByRole("button",{name:"Save privately"}).click();
+  await page.getByRole("button",{name:"Create private profile"}).click();
+  const pass="garden evening practice";
+  await page.getByLabel("Private profile").fill("Alex");
+  await page.getByLabel("Passphrase",{exact:true}).fill(pass);
+  await page.getByLabel("Repeat passphrase").fill(pass);
+  await page.getByRole("button",{name:"Create and save"}).click();
+  await expect(page.getByText(/Saved on this device. Unlock/)).toBeVisible();
+  await page.goto("/spaces");
+  await page.reload();
+  await expect(page.getByText("Private rehearsal")).toHaveCount(0);
+  await page.getByRole("button",{name:"My rooms",exact:true}).click();
+  await page.getByLabel("Private profile").fill("Alex");
+  await page.getByLabel("Passphrase",{exact:true}).fill("wrong secret phrase");
+  await page.getByRole("button",{name:"Unlock rooms"}).click();
+  await expect(page.getByText(/Couldn’t unlock/)).toBeVisible();
+  await expect(page.getByText("Private rehearsal")).toHaveCount(0);
+  await page.getByLabel("Passphrase",{exact:true}).fill(pass);
+  await page.getByRole("button",{name:"Unlock rooms"}).click();
+  await expect(page.getByText("Private rehearsal")).toBeVisible();
+  await page.getByLabel("Display name",{exact:true}).fill("Alex");
+  await page.getByRole("button",{name:"Open copy"}).click();
+  expect(await invite(page)).not.toEqual(first);
+  await expect(page.locator(".room-nav")).toContainText("Private rehearsal");
 });

@@ -8,10 +8,14 @@ import { validAvatar } from "./documents";
 type Entry = Extract<RoomRequest, { type: "create" | "join" }>;
 type Slot = "camera" | "audio" | "screen";
 type Incoming = { call: MediaStream; screen: MediaStream };
+const credentials=new Map<string,string>();
+export function clearCredentials(){credentials.clear()}
 export function readLocal(key: string): string {
+  if(key.startsWith("bbtv.owner."))return credentials.get(key)||"";
   try { return localStorage.getItem(key) || ""; } catch { return ""; }
 }
 export function writeLocal(key: string, value: string) {
+  if(key.startsWith("bbtv.owner.")){credentials.set(key,value);return}
   try { localStorage.setItem(key, value); } catch { /* browser storage is optional */ }
 }
 
