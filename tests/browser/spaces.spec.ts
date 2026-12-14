@@ -414,6 +414,7 @@ test("fresh visits and invitations never list earlier boards",async({page})=>{
   await expect(page.getByRole("button",{name:"Join room",exact:true})).toBeVisible();
   await expect(page.locator(".recent-room")).toHaveCount(0);
   await page.goto("/spaces?space="+"b".repeat(24));
+  await expect(page.locator(".spaces-home")).toHaveAttribute("data-sunset","false");
   await expect(page.getByLabel("Your name")).toHaveValue("");
   await expect(page.getByText("Private project")).toHaveCount(0);
 });
@@ -467,9 +468,9 @@ test("a private room survives reload and opens with a fresh invite",async({page}
   await expect(page.locator(".room-nav")).toContainText("Private rehearsal");
 });
 
-test("sunset lounge preview lets guests sample four activities locally",async({page},info)=>{
+test("sunset lounge homepage lets guests sample four activities locally",async({page},info)=>{
   await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/spaces?preview=lounge");
+  await page.goto("/");
   await page.locator(".spaces-hero-photo img").evaluate((image:HTMLImageElement)=>image.decode());
   await page.evaluate(()=>document.fonts.ready);
   await page.screenshot({path:info.outputPath("sunset.png")});
