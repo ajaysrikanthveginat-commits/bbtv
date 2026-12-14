@@ -1,0 +1,64 @@
+.spaces-home[data-sunset=true]{
+  --sun:#ffb970;
+
+  & .spaces-nav{position:absolute;top:20px;left:4%;width:92%;max-width:none;min-height:66px;border:1px solid #fff3;border-radius:60px;padding:8px 12px 8px 26px;z-index:5;color:#fffaee;background:#21170f70;backdrop-filter:blur(20px)}
+  & .spaces-brand{color:inherit;font-size:38px}
+  & .join-shortcut{background:#fff9eb;color:#241811;border:0}
+  & .spaces-hero{width:100%;min-height:clamp(685px,95svh,1050px);display:grid;grid-template-columns:1fr;isolation:isolate;color:#fffaef;background:#180f09;overflow:hidden}
+  & .lounge-window{grid-area:1/1;position:absolute;inset:0;min-height:0;height:100%;border-radius:0;isolation:auto}
+  & .lounge-window:after{inset:0;border:0;background:linear-gradient(90deg,#130e0afc 0%,#1e140edb 26%,#1c130a50 58%,transparent 86%),linear-gradient(0deg,#150f0bc9,transparent 46%,#1a100970)}
+  & .spaces-hero-photo img{object-position:50% 55%}
+  & .bb-pendant{right:9%;width:clamp(165px,20vw,340px)}
+  & .day-star{display:none}
+  & .spaces-hero-copy{width:51%;padding:145px 0 146px 7vw;pointer-events:none}
+  & .spaces-hero-copy .spaces-overline{color:var(--sun)}
+  & .spaces-hero h1{font-size:min(7.5vw,126px);line-height:.98;margin:18px 0 10px}
+  & .hero-line em{color:var(--sun)}
+  & .spaces-hero p{color:#fff7e7;max-width:36ch;font-size:clamp(16px,1.3vw,21px)}
+  & .room-actions{display:flex;align-items:center;gap:12px;pointer-events:auto;flex-wrap:wrap}
+  & .spaces-hero-action{color:#201713;background:#fff7e7}
+  & .spaces-hero-action svg{background:#201713;color:white}
+  & .try-button{display:flex;align-items:center;gap:10px;border:1px solid #fff7;padding:0 22px;min-height:54px;border-radius:40px;font-weight:620;background:#21150e60;color:white}
+  & .try-button:hover{background:#ffffff26}
+  & .mood-strip{bottom:34px;left:50%;padding:7px;background:#160f0ba8;border-color:#fff4}
+  & .mood-strip button{padding:0 21px}
+  & .mood-strip [aria-pressed=true]{background:var(--sun)}
+  &[data-mood=meet]{--sun:#b9d8ff}
+  &[data-mood=family]{--sun:#ffc696}
+  &[data-mood=watch]{--sun:#ffad9f}
+  & .spaces-hero :focus-visible,& .spaces-nav :focus-visible{outline-color:#fff}
+}
+.try-demo{margin:auto;width:min(430px,92vw);max-height:90dvh;overflow:auto;padding:20px;color:#fff8ed;background:#231b16;border:1px solid #fff3;border-radius:28px;box-shadow:0 30px 100px #0008}
+.try-demo::backdrop{background:#160e08a8;backdrop-filter:blur(12px)}
+.try-demo header,.try-demo button,.try-demo a,.try-clock>div{display:flex;align-items:center;justify-content:center;gap:10px}
+.try-demo header{justify-content:space-between;text-transform:uppercase;letter-spacing:.14em;font-size:12px}
+.try-demo button,.try-demo a{min-height:44px;border-radius:30px;padding:0 15px;background:#ffffff13}
+.try-demo a{margin-top:20px;background:#fff5df;color:#261909;font-weight:650}
+.try-demo video,.try-album img{width:100%;aspect-ratio:16/9;border-radius:16px;margin:16px 0;background:black;object-fit:contain}
+.try-album img{object-fit:cover}
+.try-album button{width:100%}
+.try-clock{display:grid;justify-items:center;gap:14px;padding:32px 0 12px}
+.try-clock strong{font:500 70px/1 var(--italic);font-variant-numeric:tabular-nums;color:var(--sun)}
+.try-clock progress{accent-color:var(--sun);height:5px;width:70%}
+@media(max-width:800px){
+ .spaces-home[data-sunset=true]{
+  & .spaces-nav{top:12px;padding:5px 7px 5px 13px;gap:10px;min-height:55px}
+  & .spaces-brand{font-size:28px}
+  & .spaces-classic{font-size:11px}
+  & .spaces-classic svg{display:none}
+  & .spaces-hero{min-height:max(710px,96svh)}
+  & .lounge-window:after{background:linear-gradient(0deg,#130c08f5 2%,#170e09d9 38%,#160e0833 75%,#1c100d66)}
+  & .spaces-hero-photo img{object-position:54% center}
+  & .spaces-hero-copy{width:100%;align-self:end;padding:175px 6vw 126px}
+  & .spaces-hero h1{font-size:clamp(53px,14.8vw,83px)}
+  & .spaces-hero p{font-size:15px;margin:10px 0 20px}
+  & .bb-pendant{right:8%;width:135px}
+  & .room-actions{gap:8px}
+  & .try-button{font-size:14px;padding:0 14px;min-height:48px}
+  & .spaces-hero-action{padding-left:14px;gap:9px}
+  & .mood-strip{bottom:22px;width:90%}
+  & .mood-strip button{padding:0}
+ }
+}
+@media(max-width:365px){.spaces-home[data-sunset=true] .try-button{padding:0 9px;gap:3px}}
+@media(prefers-reduced-motion:no-preference){.try-demo[open]{animation:lift-demo .42s var(--ease)}@keyframes lift-demo{from{opacity:0;transform:perspective(800px) rotateX(-9deg) translateY(20px)}}}

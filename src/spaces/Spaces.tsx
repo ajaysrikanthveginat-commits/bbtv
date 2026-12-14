@@ -25,6 +25,7 @@ import "./daily.css";
 import "./lounge.css";
 import {Scene} from "./Scene";
 import "./studio.css";
+import {TryRoom} from "./TryRoom";
 import { Pendant } from "./Pendant";
 
 const activities = {
@@ -169,9 +170,10 @@ export default function Spaces() {
     r.leave();
   }
 
-  if (!space) return <div className="spaces-home" data-mood={mode} data-invite={!!invite}>
+  const sunset=!invite&&new URLSearchParams(location.search).get("preview")==="lounge";
+  if (!space) return <div className="spaces-home" data-sunset={sunset} data-mood={mode} data-invite={!!invite}>
     <header className="spaces-nav">
-      <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
+      <a href={sunset?"/spaces?preview=lounge":"/spaces"} className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
       <a href={invite?"#space-setup":"#space-invite-url"} className="join-shortcut">{invite?"Join":"Join by link"}</a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
     </header>
@@ -209,7 +211,7 @@ export default function Spaces() {
             family:"Catch up over video, trade stories and send a little love with your own avatar.",
             watch:"Send a friend one link. Press play together and stay in sync through every pause."
           }[mode]}</p>
-          <a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>
+          <div className="room-actions"><a href="#space-setup" className="spaces-hero-action">{invite ? "Join the room" : "Open a room"} <ArrowRight size={18}/></a>{sunset&&<TryRoom mode={mode}/>}</div>
         </div>
       </section>
       {!invite&&<div className="link-entry"><strong>Already invited?</strong>        <form onSubmit={event => { event.preventDefault(); setLinkError("");const id = pickInvite(joinURL); if (id) { r.setError(""); setInvite(id); setJoinURL(''); requestAnimationFrame(()=>document.getElementById("space-name")?.focus()); } else setLinkError("Enter a room ID or a BBTV invite link."); }}>
