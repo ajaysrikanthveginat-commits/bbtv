@@ -170,10 +170,10 @@ export default function Spaces() {
     r.leave();
   }
 
-  const sunset=!invite&&new URLSearchParams(location.search).get("preview")==="lounge";
+  const sunset=!invite;
   if (!space) return <div className="spaces-home" data-sunset={sunset} data-mood={mode} data-invite={!!invite}>
     <header className="spaces-nav">
-      <a href={sunset?"/spaces?preview=lounge":"/spaces"} className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
+      <a href="/spaces" className="spaces-brand" aria-label="BBTV Spaces home"><Wordmark/></a>
       <a href={invite?"#space-setup":"#space-invite-url"} className="join-shortcut">{invite?"Join":"Join by link"}</a>
       <a href="/classic" className="spaces-classic">Classic watch party <ArrowDownRight size={15}/></a>
     </header>
