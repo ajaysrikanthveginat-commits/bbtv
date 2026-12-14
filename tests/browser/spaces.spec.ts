@@ -466,3 +466,29 @@ test("a private room survives reload and opens with a fresh invite",async({page}
   expect(await invite(page)).not.toEqual(first);
   await expect(page.locator(".room-nav")).toContainText("Private rehearsal");
 });
+
+test("sunset lounge preview lets guests sample four activities locally",async({page},info)=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/spaces?preview=lounge");
+  await page.locator(".spaces-hero-photo img").evaluate((image:HTMLImageElement)=>image.decode());
+  await page.evaluate(()=>document.fonts.ready);
+  await page.screenshot({path:info.outputPath("sunset.png")});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  for(const mode of ["Study","Meet","Family","Watch"]){
+    await page.getByRole("button",{name:"Choose "+mode}).click();
+    await page.getByRole("button",{name:"Try "+mode}).click();
+    const demo=page.getByRole("dialog",{name:"Room preview"});
+    await expect(demo).toBeVisible();
+    if(mode==="Watch")await expect(demo.locator("video")).toBeVisible();
+    else if(mode==="Family"){
+      await demo.getByText("Sunday at home").click();
+      await expect(demo.getByText("An evening on the roof")).toBeVisible();
+    }else{
+      await demo.getByText("Start",{exact:true}).click();
+      await expect(demo.getByText("Pause",{exact:true})).toBeVisible();
+    }
+    await demo.getByRole("button",{name:"Close demo"}).click();
+  }
+  await page.getByRole("link",{name:"Open a room"}).click();
+  await expect(page.getByRole("button",{name:/^Watch Press play/})).toHaveAttribute("aria-pressed","true");
+});
