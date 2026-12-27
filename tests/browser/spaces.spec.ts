@@ -419,6 +419,23 @@ test("fresh visits and invitations never list earlier boards",async({page})=>{
   await expect(page.getByText("Private project")).toHaveCount(0);
 });
 
+test("same-tab refresh restores the owner's room, without storing owner keys in localStorage",async({page})=>{
+  await page.goto("/spaces");
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByLabel("Room name").fill("Refresh test");
+  await page.getByRole("button",{name:"Create room",exact:true}).click();
+  await expect(page.getByRole("navigation",{name:"Call controls"})).toBeVisible();
+  await page.reload();
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByRole("button",{name:"Join room",exact:true}).click();
+  await expect(page.getByLabel("Room activity")).toBeEnabled();
+  await page.getByLabel("Room activity").selectOption("meet");
+  await expect(page.getByLabel("Room activity")).toHaveValue("meet");
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith("bbtv.owner.")))).toEqual([]);
+  await page.getByRole("button",{name:"Leave",exact:true}).click();
+  expect(await page.evaluate(()=>sessionStorage.getItem("bbtv.active-owner.v1"))).toBeNull();
+});
+
 test("family story is dated and downloadable",async({page})=>{
   await page.goto("/spaces?mode=family");
   await page.getByLabel("Your name").fill("Alex");
