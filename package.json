@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "bbtv",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,14 +10,14 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/watch.test.ts",
-    "test:integration": "npm run build && node tests/room.integration.mjs && node tests/spaces.integration.mjs",
-    "test:browser": "playwright test"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:integration": "npm run build && node tests/room.integration.mjs && node tests/spaces.integration.mjs && node tests/together.integration.mjs",
+    "test:browser": "playwright test",
+    "test:all": "npm run lint && npm test && npm run test:integration && npm run test:browser"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/fraunces": "^5.3.2",
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.180.0",
     "@vitejs/plugin-react": "^6.1.1",
@@ -43,5 +43,8 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
