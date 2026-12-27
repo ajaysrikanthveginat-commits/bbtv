@@ -47,6 +47,8 @@ export interface LeaveRoomMessage extends BaseSignalingMessage {
 
 export interface RoomJoinedMessage extends BaseSignalingMessage {
   type: 'ROOM_JOINED';
+  iceServers?: RTCIceServer[];
+  iceTransportPolicy?: RTCIceTransportPolicy;
   resumeToken?: string;
   role: UserRole;
   remoteUserId?: string | null;
