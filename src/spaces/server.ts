@@ -1,3 +1,4 @@
+import { iceConfiguration } from "../shared/ice";
 import {familyMail} from "./familyMail";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
@@ -8,19 +9,24 @@ import { WebSocket, WebSocketServer } from "ws";
 import { changeWatch, newWatchState, watchPosition } from "../shared/watch";
 import { capacity, inkColors, modes, roomReactions, type Chat, type InkPoint, type InkStroke, type Member, type Note, type RoomDocument, type RoomEvent, type RoomRequest, type Space } from "./protocol";
 import { defaultAvatar, migrateDocument, restoreContent, validAvatar, validBackup } from "./documents";
+import { clientAddress, proxyHops, WindowLimiter } from "../shared/serverSecurity";
+import {gameView,updateGame,type RoomGame} from "./roomGames";
+import {familyPassPattern,familyStore,type CelebrationView} from "./celebrations";
+import {activeRecording,updateRecording,transcriptText,type RecordingState,type TranscriptLine} from "./meetingCapture";
 
 import {validBody,validCards} from "./cards";
 type Saved = RoomDocument;
-type Live = { inviteCode:string;turn?:Space["turn"]; space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,string> };
+type Live = { inviteCode:string;turn?:Space["turn"]; space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,{id:string;owner:boolean}>; game?:RoomGame;circleEnabled?:boolean;celebrations?:CelebrationView[];nextReveal?:number;recording?:RecordingState;transcript?:TranscriptLine[] };
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const code = /^[a-f0-9]{24}$/;
 const trim = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
 
-export function roomSockets(app?: Express) {
+export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) {
   const filename = process.env.BBTV_DATABASE || "./data/spaces.sqlite";
   if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true });
   const db = new DatabaseSync(filename);
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, owner TEXT NOT NULL, document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS room_backups (room TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL, document TEXT NOT NULL, PRIMARY KEY(room, version))");
+  const family=familyStore(db);
   const load = db.prepare("SELECT owner, document FROM rooms WHERE id = ?");
   const create = db.prepare("INSERT INTO rooms (id, owner, document) VALUES (?, ?, ?)");
   const write = db.prepare("UPDATE rooms SET document = ? WHERE id = ?");
@@ -42,6 +48,12 @@ export function roomSockets(app?: Express) {
     try {
       mkdirSync(folder,{recursive:true});
       await backup(db,join(folder,name+".tmp"));
+      const snapshot = new DatabaseSync(join(folder,name+".tmp"), { readOnly: true });
+      try {
+        if (snapshot.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") {
+          throw new Error("SQLite backup failed its integrity check");
+        }
+      } finally { snapshot.close(); }
       renameSync(join(folder,name+".tmp"),join(folder,name));
       for (const old of readdirSync(folder).filter(file => /^spaces-\d{4}-\d{2}-\d{2}\.sqlite$/.test(file)).sort().slice(0,-7)) rmSync(join(folder,old));
     } catch (error) { console.error("Room database backup failed",error); }
@@ -59,10 +71,6 @@ export function roomSockets(app?: Express) {
       return {id,exists:true,name:document.name,mode:document.mode,people:live.get(id)?.clients.size||0,updatedAt:document.updatedAt,questions:unresolved.length,firstQuestion:unresolved[0]?.text};
     }));
   });
-  const iceServers: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
-  if (process.env.BBTV_TURN_URL && process.env.BBTV_TURN_USER && process.env.BBTV_TURN_PASSWORD) {
-    iceServers.push({ urls: process.env.BBTV_TURN_URL, username: process.env.BBTV_TURN_USER, credential: process.env.BBTV_TURN_PASSWORD });
-  }
   function send(ws: WebSocket, event: RoomEvent) {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (ws.bufferedAmount > 4_000_000) { ws.terminate(); return; }
@@ -70,12 +78,19 @@ export function roomSockets(app?: Express) {
   }
   function host(room: Live) {
     const members = [...room.clients.values()];
-    return members.find(m => m.owner)?.id ?? "";
+    // The authenticated owner takes precedence; otherwise the longest-connected live member hosts.
+    // Host is a temporary session role, not permission to view the owner's private history.
+    return members.find(m => m.owner)?.id ?? members[0]?.id ?? "";
+  }
+  function refreshCelebrations(room:Live,now=Date.now()){
+    room.circleEnabled=family.enabled(room.space.id);
+    room.celebrations=room.circleEnabled?family.list(room.space.id,now):[];
+    room.nextReveal=room.celebrations.find(event=>!event.unlocked)?.at;
   }
   function broadcast(room: Live) {
     const event: RoomEvent = {
       type: "state", now: Date.now(),
-      space: { ...room.space, inviteCode:room.inviteCode,turn:room.turn, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id) },
+      space: { ...room.space, inviteCode:room.inviteCode,turn:room.turn, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id),circleEnabled:room.circleEnabled,celebrations:room.celebrations,game:gameView(room.game),recording:room.recording,transcript:room.transcript },
     };
     room.clients.forEach((_, ws) => send(ws, event));
   }
@@ -111,10 +126,12 @@ export function roomSockets(app?: Express) {
     save(room, { ...room.space, watch: { ...watch, playing: false, ready: [], position: watchPosition(watch, Date.now()), revision: watch.revision + 1 } });
   }
   // Limit anonymous room creation and message bursts within a single pilot instance.
-  const budgets = new Map<string, { count: number; until: number }>();
+  const createBudgets = new WindowLimiter(30, 3_600_000);
+  const joinBudgets = new WindowLimiter(90, 600_000);
+  const trustHops = proxyHops(process.env.BBTV_TRUST_PROXY_HOPS);
   const pinged = new WeakSet<WebSocket>();
   const heartbeat = setInterval(() => {
-    for (const [address, budget] of budgets) if (budget.until <= Date.now()) budgets.delete(address);
+    createBudgets.prune(); joinBudgets.prune();
     server.clients.forEach(ws => {
       if (pinged.has(ws)) { ws.terminate(); return; }
       pinged.add(ws);
@@ -122,22 +139,34 @@ export function roomSockets(app?: Express) {
     });
   }, 25_000);
   heartbeat.unref();
-  server.on("close", () => { closing=true;stopMail?.();clearInterval(heartbeat); clearInterval(backupTimer); if (!backingUp) db.close(); });
+  const revealTimer=setInterval(()=>{const now=Date.now();for(const room of live.values()){
+    let dirty=false;
+    if(room.nextReveal!==undefined&&room.nextReveal<=now){refreshCelebrations(room,now);dirty=true;}
+    if(room.recording&&!activeRecording(room.recording,[...room.clients.values()].map(m=>m.id),now)){room.recording=undefined;dirty=true;}
+    if(dirty)broadcast(room);
+  }},1000);
+  revealTimer.unref();
+  server.on("close", () => { closing=true;stopMail?.();clearInterval(heartbeat); clearInterval(revealTimer);clearInterval(backupTimer); if (!backingUp) db.close(); });
 
   server.on("connection", (ws, request) => {
+    const address = clientAddress(request, trustHops);
+    const attempts = new WindowLimiter(30, 600_000, 1);
     let room: Live | undefined;
     let actor: Member | undefined;
     let messages = 0;
     let sharedAt=0;
     let reactedAt = 0;
     let pointedAt = 0;
+    let captionedAt=0;
     let windowEnds = Date.now() + 1000;
     ws.on("pong", () => pinged.delete(ws));
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       if (!room || !actor || !room.clients.has(ws)) return;
       room.clients.delete(ws);
+      room.recording=undefined;
       if (room.presenter === actor.id) room.presenter = "";
+      if (room.turn?.speaker === actor.id) room.turn = undefined;
       try { finishInk(room, actor.id); resetPlayback(room); } catch (error) { room.ink.delete(actor.id); console.error("Failed to save paused room", error); }
       if (room.clients.size) broadcast(room);
       else {invites.delete(room.inviteCode);live.delete(room.space.id);}
@@ -158,6 +187,7 @@ export function roomSockets(app?: Express) {
         }
         if (!room || !actor) {
           if (action.type !== "create" && action.type !== "join") return;
+          if (!attempts.take("socket", now) || (action.type === "join" && !joinBudgets.take(address, now))) throw new Error("Too many room attempts. Please try again later.");
           const name = trim(action.name, 32);
           if (!name) throw new Error("Add your name to join.");
           let id: string;
@@ -165,12 +195,7 @@ export function roomSockets(app?: Express) {
           if (action.type === "create") {
             const title = trim(action.title, 64);
             if (!title || !modes.includes(action.mode)) throw new Error("Choose a room name and activity.");
-            const address = request.socket.remoteAddress || "unknown";
-            const previous = budgets.get(address);
-            const budget = previous && previous.until > now ? previous : { count: 0, until: now + 3600_000 };
-            if (budget.count >= 30) throw new Error("Too many new rooms. Join an existing room or try again later.");
-            budget.count++;
-            budgets.set(address, budget);
+            if (!createBudgets.take(address, now)) throw new Error("Too many new rooms. Join an existing room or try again later.");
             id = randomBytes(12).toString("hex");
             ownerKey = randomBytes(24).toString("hex");
             if (action.restore && !validBackup(action.restore)) throw new Error("Choose a valid BBTV. room backup.");
@@ -180,48 +205,103 @@ export function roomSockets(app?: Express) {
               page:restore?.page||"first",pages:restore?.pages||[{id:"first",title:"Page 1",strokes:[]}],version:0,updatedAt:now };
             create.run(id, hash(ownerKey), JSON.stringify(space));
           } else {
-            id = trim(action.room, 30).toLowerCase();
-            if (!code.test(id)) throw new Error("Use a BBTV Spaces invite link.");
+            id = typeof action.room==="string"&&action.room.length<=64?action.room.trim().toLowerCase():"";
+            if (!code.test(id)&&!familyPassPattern.test(id)) throw new Error("Use a BBTV Spaces or Family Circle invite link.");
           }
-          const byInvite=invites.get(id);
+          const byInvite=invites.get(id)||family.resolve(id);
           if(byInvite) id=byInvite;
           const stored = load.get(id) as { owner: string; document: string } | undefined;
           const candidate = ownerKey || (action.type === "join" ? trim(action.ownerKey, 52) : "");
           const verified=!!stored && !!candidate && hash(candidate)===stored.owner;
           if (!stored || (!verified && !byInvite)) throw new Error("This invite is invalid or has ended. Ask the host for a new link.");
+          if (candidate && !verified) throw new Error("That owner credential is invalid. Rejoin using the invitation as a guest.");
           const saved = migrateDocument(JSON.parse(stored.document) as Saved);
           const target: Live = live.get(id) || { inviteCode:randomBytes(12).toString("hex"), space: saved, clients: new Map(), presenter: "", chat: [], ink: new Map(), redo:new Map(),sessions:new Map() };
-          const resumeKey=action.type==="join"&&typeof action.resumeKey==="string"&&/^[a-f0-9]{48}$/.test(action.resumeKey)?action.resumeKey:randomBytes(24).toString("hex");
-          const resumed=target.sessions.get(hash(resumeKey));
-          if(resumed)for(const [previous,member] of target.clients)if(member.id===resumed){
+          refreshCelebrations(target,now);
+          const requestedResume=action.type==="join"&&typeof action.resumeKey==="string"&&/^[a-f0-9]{48}$/.test(action.resumeKey)?action.resumeKey:undefined;
+          const resumed=requestedResume ? target.sessions.get(hash(requestedResume)) : undefined;
+          if(resumed?.owner && !verified) throw new Error("The owner's session requires its owner credential.");
+          const currentOwner=[...target.clients.values()].find(member=>member.owner);
+          if(verified && currentOwner && resumed?.id!==currentOwner.id) throw new Error("The owner is already connected in another tab. Use that session or leave it first.");
+          // Guests cannot choose their own resume secret. Owners can retain their writer identity after a restart.
+          const resumeKey=requestedResume && (resumed || verified) ? requestedResume : randomBytes(24).toString("hex");
+          if(resumed)for(const [previous,member] of target.clients)if(member.id===resumed.id){
             finishInk(target,member.id);target.clients.delete(previous);
             if(target.presenter===member.id)target.presenter="";
+            if(target.turn?.speaker===member.id)target.turn=undefined;
             previous.close(4001,"Session reconnected");
           }
           if (target.clients.size >= capacity) throw new Error("All four seats are taken. Try again when someone leaves.");
-          const owner = verified && ![...target.clients.values()].some(member => member.owner);
+          // A new connection or replacement invalidates the exact consent set.
+          target.recording=undefined;
+          const owner = verified;
           resetPlayback(target);
           room = target;
           const writer = hash("writer:" + id + ":" + resumeKey);
           actor = { id: randomUUID(), writer, name, owner, hand: false, audio: false, video: false,avatar:validAvatar(action.avatar)?action.avatar:undefined };
           room.clients.set(ws, actor);
-          room.sessions.set(hash(resumeKey),actor.id);
+          room.sessions.set(hash(resumeKey),{id:actor.id,owner});
           const activeIds=new Set([...room.clients.values()].map(member=>member.id));
           while(room.sessions.size>32){
-            const expired=[...room.sessions].find(([,member])=>!activeIds.has(member));
+            const expired=[...room.sessions].find(([,member])=>!activeIds.has(member.id));
             if(!expired)break;
             room.sessions.delete(expired[0]);
           }
           live.set(id, room);
           invites.set(room.inviteCode,id);
-          send(ws, { type: "joined", inviteCode:room.inviteCode,owner,id: actor.id, room: id, ownerKey, iceServers, persistent: !!process.env.BBTV_DATABASE && filename !== ":memory:",resumeKey });
+          send(ws, { type: "joined", inviteCode:room.inviteCode,owner,id: actor.id, room: id, ownerKey, ...ice, persistent: !!process.env.BBTV_DATABASE && filename !== ":memory:",resumeKey });
           broadcast(room);
           return;
         }
         const current = room.space;
         const isHost = host(room) === actor.id;
         const requireHost = () => { if (!isHost) throw new Error("The person hosting this session controls that."); };
+        const requireOwner = () => { if (!actor?.owner) throw new Error("Only the room owner can access private backups and saved versions."); };
         switch (action.type) {
+          case "meeting-record":{
+            if(current.mode!=="meet")throw new Error("Recording is available in Meet.");
+            room.recording=updateRecording(room.recording,action.action,actor.id,host(room),[...room.clients.values()].map(m=>m.id),now,randomUUID());
+            break;
+          }
+          case "meeting-caption":{
+            if(current.mode!=="meet")throw new Error("Transcripts are available in Meet.");
+            const text=transcriptText(action.text);
+            if(!text||now-captionedAt<600)throw new Error("Share a short caption and wait before sending another.");
+            if((room.transcript||[]).length>=300)throw new Error("Transcript is full. Export it before the host clears it.");
+            captionedAt=now;room.transcript=[...(room.transcript||[]),{id:randomUUID(),at:now,name:actor.name,text}];break;
+          }
+          case "meeting-transcript-clear":
+            requireHost();if(current.mode!=="meet")return;room.transcript=[];break;
+          case "game":{
+            if(current.mode!=="family"&&current.mode!=="watch")throw new Error("Games are available in Family and Watch.");
+            room.game=updateGame(room.game,action.action,actor.writer,isHost,[...room.clients.values()].map(m=>({id:m.writer,name:m.name})));
+            break;
+          }
+          case "circle-pass":{
+            requireOwner();
+            if(current.mode!=="family"&&current.mode!=="watch")throw new Error("Switch to Family or Watch to manage your circle.");
+            const pass=family.rotate(current.id);refreshCelebrations(room,now);
+            send(ws,{type:"circle-pass",pass});break;
+          }
+          case "celebration-create":
+          case "celebration-edit":
+          case "celebration-remove":{
+            requireOwner();
+            if(current.mode!=="family"&&current.mode!=="watch")throw new Error("Switch to Family or Watch to manage celebrations.");
+            if(action.type==="celebration-create")family.create(current.id,action.draft,now);
+            else if(typeof action.id!=="string"||action.id.length>64)throw new Error("Choose a celebration.");
+            else if(action.type==="celebration-edit")family.edit(current.id,action.id,action.draft,now);
+            else family.remove(current.id,action.id);
+            refreshCelebrations(room,now);break;
+          }
+          case "celebration-watch":{
+            requireHost();
+            if((current.mode!=="family"&&current.mode!=="watch")||room.presenter)throw new Error("Stop presenting and switch to Family or Watch.");
+            if(typeof action.id!=="string"||action.id.length>64)throw new Error("Choose a celebration.");
+            const video=family.revealedVideo(current.id,action.id,now);
+            const watch=changeWatch(current.watch,{kind:"source",url:video.url},actor.id,host(room),[...room.clients.values()].map(m=>m.id),now);
+            save(room,{...current,mode:"watch",watch:{...watch,title:video.title}});break;
+          }
           case "turn":
             requireHost();
             if(current.mode!=="meet")return;
@@ -262,6 +342,8 @@ export function roomSockets(app?: Express) {
             if (!modes.includes(action.mode)) return;
             if (current.mode === action.mode) return;
             room.turn=undefined;
+            if(action.mode!=="meet"){room.recording=undefined;room.transcript=[];}
+            if(action.mode!=="family"&&action.mode!=="watch")room.game=undefined;
             for (const author of room.ink.keys()) finishInk(room, author);
             save(room, { ...room.space, mode: action.mode, watch: { ...current.watch, position: watchPosition(current.watch, now), playing: false, ready: [], revision: current.watch.revision + 1 } });
             break;
@@ -344,12 +426,12 @@ export function roomSockets(app?: Express) {
             break;
           }
           case "history":
-            requireHost();
+            requireOwner();
             send(ws,{type:"history",versions:versions.all(current.id) as {version:number;at:number}[]});
             return;
           case "restore-version":
           case "restore": {
-            requireHost();
+            requireOwner();
             const previous = action.type==="restore-version" ? oldVersion.get(current.id,action.version) as {document:string}|undefined : undefined;
             const restored = action.type==="restore" ? action.backup : previous ? {format:"bbtv-room",document:migrateDocument(JSON.parse(previous.document))} : null;
             if (!validBackup(restored)) throw new Error("That room backup couldn’t be restored.");

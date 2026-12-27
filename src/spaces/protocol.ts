@@ -1,4 +1,7 @@
 import type { WatchAction, WatchState } from "../shared/watch";
+import type {GameAction,GameView} from "./roomGames";
+import type {CelebrationDraft,CelebrationView} from "./celebrations";
+import type {RecordingAction,RecordingState,TranscriptLine} from "./meetingCapture";
 
 export const modes = ["study", "meet", "family", "watch"] as const;
 export type Mode = typeof modes[number];
@@ -23,6 +26,7 @@ export interface Drawing {
 export interface BoardPage { id: string; title: string; strokes: InkStroke[] }
 export interface AvatarProfile {
   skin: number; hair: number; background: number; glasses: boolean;
+  outfit?: number;
   expression: "smile" | "laugh" | "wow" | "calm";
 }
 export interface RoomPointer { id: string; name: string; x: number; y: number; surface: "board" | "screen"; page: string }
@@ -71,6 +75,11 @@ export interface Space {
   host: string;
   presenter: string;
   inviteCode?:string;
+  circleEnabled?:boolean;
+  celebrations?:CelebrationView[];
+  game?:GameView;
+  recording?:RecordingState;
+  transcript?:TranscriptLine[];
   turn?:{speaker:string;topic:string;until:number};
   chat: Chat[];
   drawing: Drawing;
@@ -88,6 +97,15 @@ export type MediaSignal =
   | { retry: true };
 
 export type RoomRequest =
+  | {type:"game";action:GameAction}
+  | {type:"circle-pass"}
+  | {type:"celebration-create";draft:CelebrationDraft}
+  | {type:"celebration-edit";id:string;draft:CelebrationDraft}
+  | {type:"celebration-remove";id:string}
+  | {type:"celebration-watch";id:string}
+  | {type:"meeting-record";action:RecordingAction}
+  | {type:"meeting-caption";text:string}
+  | {type:"meeting-transcript-clear"}
   | { type:"card-save"; card:import("./cards").CardBody }
   | { type:"card-reply"; id:string; text:string }
   | { type:"card-remove"; id:string }
@@ -119,8 +137,9 @@ export type RoomRequest =
   | { type: "clock"; at: number };
 
 export type RoomEvent =
+  | {type:"circle-pass";pass:string}
   | { type:"handout";filename:string;data:string;author:string }
-  | { type: "joined";inviteCode:string;owner:boolean; id: string; room: string; ownerKey?: string; iceServers: RTCIceServer[]; persistent: boolean; resumeKey:string }
+  | { type: "joined";inviteCode:string;owner:boolean; id: string; room: string; ownerKey?: string; iceServers: RTCIceServer[]; iceTransportPolicy?: RTCIceTransportPolicy; persistent: boolean; resumeKey:string }
   | { type: "state"; space: Space; now: number }
   | { type: "ink"; revision: number; stroke: InkStroke; finished: boolean; version: number; updatedAt: number }
   | { type: "reaction"; id: string; emoji: string; name: string; avatar?: AvatarProfile }

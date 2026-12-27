@@ -22,6 +22,7 @@ export class RoomMedia {
     private send: (to: string, signal: MediaSignal) => void,
     private onMedia: (id: string, media: Media | null) => void,
     private onProblem: (message: string) => void,
+    private iceTransportPolicy: RTCIceTransportPolicy = "all",
   ) {}
 
   sync(members: Member[]) {
@@ -48,7 +49,7 @@ export class RoomMedia {
   private peer(id: string): Peer {
     const existing = this.peers.get(id);
     if (existing) return existing;
-    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, iceTransportPolicy: this.iceTransportPolicy });
     // Exactly one browser offers for this pair for the lifetime of the connection.
     const peer: Peer = { pc, initiator: this.own < id, candidates: [], jobs: Promise.resolve(), attempts: 0 };
     this.peers.set(id, peer);
