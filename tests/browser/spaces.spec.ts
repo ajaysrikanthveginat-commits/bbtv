@@ -179,7 +179,10 @@ test("the main address opens handwriting and each activity has its own room", as
     await expect(guest.getByRole("button",{name:"Download deck.pdf from Alex"})).toBeVisible();
     await expect(page.getByRole("button",{name:"Reset timer",exact:true})).toBeVisible();
     await expect(page.getByLabel("Rain volume")).toHaveCount(0);
-    await expect(page.locator("textarea")).toHaveCount(0);
+    // Meet has a caption field inside the collapsed transcript panel.
+    await expect(page.getByLabel("Write to the room board")).toHaveCount(0);
+    await expect(page.getByLabel("Caption or spoken line")).toHaveCount(1);
+    await expect(page.getByLabel("Caption or spoken line")).toBeHidden();
     await expect(guest.locator('path[data-pen="calligraphy"]')).toHaveCount(1);
     await page.getByRole("button",{name:"Discussion",exact:true}).click();
     await expect(page.getByRole("img",{name:"Drawing surface",exact:true})).toHaveCount(0);
