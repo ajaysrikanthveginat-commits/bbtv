@@ -606,26 +606,9 @@ export default function App() {
       );
       addSystemMessage(`${displayName} joined ${audioOnly ? "with voice only" : "with camera and microphone"}.`);
 
-      // If we are already in a room with a remote peer and peer connection has not yet negotiated, initiate offer
-      const activeRemoteUser = remoteUserIdRef.current || remoteUserId;
-      const activeRoom = roomIdRef.current || roomId;
-      if (inRoom && activeRemoteUser && activeRoom) {
-        // Always renegotiate: create a fresh SDP offer so both the initial case
-        // (no remoteDescription yet) and the renegotiation case (participant
-        // enables media after the host-initiated handshake is already done) work.
-        addLog(`Sending WebRTC offer to remote peer ${activeRemoteUser.slice(0, 8)}...`, 'info');
-        const offer = await webrtcRef.current?.createOffer();
-        if (offer && signalingRef.current) {
-          signalingRef.current.send({
-            type: 'OFFER',
-            roomId: activeRoom,
-            senderId: localUserId,
-            targetId: activeRemoteUser,
-            payload: offer,
-          });
-          addLog('Sent WebRTC OFFER via signaling', 'success');
-        }
-      }
+      // USER_JOINED starts one bidirectional negotiation. setLocalStream swaps tracks
+      // on its reserved senders, or supplies them when the pending offer is answered.
+      // Sending another offer here can collide when both users enable calls together.
     } catch (err: any) {
       const msg =
         err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
@@ -649,8 +632,6 @@ export default function App() {
           setLocalStream(combined);
           setVideoEnabled(true);
           await manager.setLocalStream(combined);
-          const offer = await manager.createOffer();
-          if (offer && remoteUserIdRef.current) signalingRef.current?.send({ type: "OFFER", roomId: roomIdRef.current, senderId: localUserId, targetId: remoteUserIdRef.current, payload: offer });
         }
       } catch { setErrorMessage("Camera unavailable. Check your browser permissions and try again."); }
       return;
