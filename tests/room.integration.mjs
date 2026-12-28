@@ -3,7 +3,7 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
 const server = spawn(process.execPath, ["dist/server.cjs"], {
-  env: { ...process.env, NODE_ENV: "production", PORT: "3137" },
+  env: { ...process.env, NODE_ENV: "production", PORT: "3137", BBTV_DATABASE: ":memory:", BBTV_TRUST_PROXY_HOPS: "0" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const sockets = [];
@@ -44,12 +44,25 @@ try {
   });
   const health = await fetch("http://127.0.0.1:3137/api/health");
   assert.equal(health.status, 200);
-  const connect = async () => {
-    const ws = new WebSocket("ws://127.0.0.1:3137/ws");
+  const connect = async (origin) => {
+    const ws = new WebSocket("ws://127.0.0.1:3137/ws", origin ? { origin } : {});
     sockets.push(ws);
     await once(ws, "open");
     return ws;
   };
+  for (const route of ["/ws", "/spaces-ws"]) {
+    const status = await new Promise((resolve, reject) => {
+      const socket = new WebSocket(`ws://127.0.0.1:3137${route}`, { origin: "https://evil.example" });
+      socket.once("unexpected-response", (_request, response) => { response.resume(); resolve(response.statusCode); socket.terminate(); });
+      socket.on("error", error => reject(error));
+      socket.once("open", () => { socket.terminate(); reject(new Error("Cross-origin WebSocket was accepted")); });
+    });
+    assert.equal(status, 403);
+  }
+  const abusive = await connect("http://127.0.0.1:3137");
+  for(let i=0;i<10;i++) await request(abusive,{type:"CREATE_ROOM",senderId:"limit-test"},"ROOM_JOINED");
+  assert.match((await request(abusive,{type:"CREATE_ROOM",senderId:"limit-test"},"ROOM_ERROR")).message,/Too many/);
+  abusive.close();
   const host = await connect(),
     guest = await connect();
   const joined = await request(
@@ -58,6 +71,11 @@ try {
     "ROOM_JOINED",
   );
   const roomId = joined.roomId;
+  assert.match(roomId, /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/);
+  const existing = await fetch(`http://127.0.0.1:3137/api/rooms/${roomId}`);
+  const unknown = await fetch("http://127.0.0.1:3137/api/rooms/DOESNOTEXIST");
+  assert.equal(existing.status, 404); assert.equal(unknown.status, 404);
+  assert.equal(await existing.text(), await unknown.text());
   assert.equal(typeof joined.resumeToken, 'string');
   const intruder = await connect();
   const rejected = await request(intruder, {type:'JOIN_ROOM', roomId, senderId:'host'}, 'ROOM_ERROR');

@@ -61,7 +61,7 @@ export function LandingPage(p: LandingPageProps) {
             <label>Your name<input autoComplete="off" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="Alex" /></label>
             {mode === "create"
               ? <label>Room name<input maxLength={60} value={room} onChange={e => setRoom(e.target.value)} placeholder="Movie night" /></label>
-              : <label>Room code<input required autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="Q6GZ87" /></label>}
+              : <label>Room code<input required autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="Q6GZ87BN4K" /></label>}
             <button className="salon-submit" disabled={!p.wsConnected || p.isSubmitting || !name.trim() || (mode === "join" && !code.trim())}>
               {p.isSubmitting ? "Opening…" : mode === "create" ? "Start movie night" : "Join movie night"}<ArrowRight size={18} />
             </button>

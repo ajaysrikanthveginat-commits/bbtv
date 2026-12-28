@@ -1,11 +1,14 @@
+import { iceConfiguration } from './src/shared/ice';
 import express from 'express';
 import http from 'http';
 import path from 'path';
+import { existsSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import crypto from 'crypto';
 import { roomSockets } from './src/spaces/server';
 import { newWatchState, changeWatch, watchPosition, type WatchState } from './src/shared/watch';
+import { clientAddress, originAllowed, proxyHops, secureRoomCode, WindowLimiter } from './src/shared/serverSecurity';
 
 interface RoomData {
   watch: WatchState;
@@ -23,8 +26,16 @@ interface ClientSession {
   roomId: string | null;
 }
 
+const ice = iceConfiguration(process.env);
+if (process.env.NODE_ENV === 'production' && !process.env.BBTV_DATABASE) {
+  console.warn('BBTV_DATABASE is unset. Mount a persistent disk to keep Spaces across deployments.');
+}
 const PORT = Number(process.env.PORT) || 3000;
+// Default to serving the built application; Vite is available only for explicit development.
+const development = process.env.NODE_ENV !== 'production' && (process.env.NODE_ENV === 'development' || process.env.npm_lifecycle_event === 'dev');
+const trustHops = proxyHops(process.env.BBTV_TRUST_PROXY_HOPS);
 const app = express();
+app.set('trust proxy', trustHops);
 const httpServer = http.createServer(app);
 
 // In-memory Room State for Phase 1 (1:1 WebRTC)
@@ -33,6 +44,11 @@ const httpServer = http.createServer(app);
 // or WebSocket session affinity (sticky sessions) is required so CREATE_ROOM and JOIN_ROOM reach the same instance.
 const rooms = new Map<string, RoomData>();
 const socketSessions = new Map<WebSocket, ClientSession>();
+const createsByAddress = new WindowLimiter(30, 600_000);
+const joinsByAddress = new WindowLimiter(90, 600_000);
+const pruneBudgets = setInterval(() => { createsByAddress.prune(); joinsByAddress.prune(); }, 60_000);
+pruneBudgets.unref();
+httpServer.on('close', () => clearInterval(pruneBudgets));
 
 // Parse JSON bodies for any REST routes
 app.use(express.json());
@@ -43,57 +59,36 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     service: 'bbtv',
     version: 'spaces-9',
+    build: process.env.RENDER_GIT_COMMIT || process.env.GIT_SHA || 'local',
     activeRooms: rooms.size,
 
     timestamp: new Date().toISOString(),
   });
 });
 
-app.get('/api/rooms/:roomId', (req, res) => {
-  const targetId = (req.params.roomId || '').toUpperCase().trim();
-  const room = rooms.get(targetId);
-  if (!room) {
-    res.status(404).json({ exists: false, roomId: targetId });
-    return;
-  }
-  res.json({
-    exists: true,
-    roomId: room.roomId,
-
-    hasParticipant: room.participantId !== null,
-    connectedClients: room.clients.size,
-  });
-});
+// The UI does not use room-existence queries. Return the same response for any code.
+app.get('/api/rooms/:roomId', (_req, res) => res.set('Cache-Control', 'no-store').sendStatus(404));
 
 // Setup WebSocket server on the same HTTP server at path /ws
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-const spaces = roomSockets(app);
+const spaces = roomSockets(app, ice);
 httpServer.on('upgrade', (request, socket, head) => {
   const target = request.url?.split('?')[0];
   const selected = target === '/spaces-ws' ? spaces : target === '/ws' ? wss : undefined;
   if (!selected) {
-    if (process.env.NODE_ENV === 'production') socket.destroy();
+    if (!development) socket.destroy();
     return;
   }
-  if (target === '/spaces-ws' && request.headers.origin) {
-    try {
-      if (new URL(request.headers.origin).host !== request.headers.host) { socket.destroy(); return; }
-    } catch { socket.destroy(); return; }
+  if (!originAllowed(request, { production: !development, appUrl: process.env.APP_URL, allowedOrigins: process.env.BBTV_ALLOWED_ORIGINS, trustHops })) {
+    console.warn('[WS] Rejected a cross-origin upgrade');
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    return;
   }
   selected.handleUpgrade(request, socket, head, (ws) => selected.emit('connection', ws, request));
 });
 
 function generateRoomId(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let result = '';
-  for (let i = 0; i < 6; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  // Ensure uniqueness
-  if (rooms.has(result)) {
-    return generateRoomId();
-  }
-  return result;
+  return secureRoomCode(code => rooms.has(code));
 }
 
 function sendTo(ws: WebSocket, message: object): void {
@@ -102,7 +97,7 @@ function sendTo(ws: WebSocket, message: object): void {
     const room = session?.roomId ? rooms.get(session.roomId) : undefined;
     if (room && session) {
       if (!room.resumeTokens.has(session.userId)) room.resumeTokens.set(session.userId, crypto.randomBytes(32).toString('hex'));
-      message = { ...message, resumeToken: room.resumeTokens.get(session.userId) };
+      message = { ...message, ...ice, resumeToken: room.resumeTokens.get(session.userId) };
     }
   }
   if (ws.readyState === WebSocket.OPEN) {
@@ -121,7 +116,7 @@ function announceReconnection(room: RoomData, userId: string): void {
 
 function logRoom(operation: string, details: { client?: string; room?: string | null; [key: string]: any }): void {
   const timestamp = new Date().toISOString();
-  console.log(`[ROOM] [${timestamp}] ${operation} client=${details.client || 'anon'} room=${details.room || 'none'}`, details);
+  if (process.env.BBTV_DEBUG === '1') console.log(`[ROOM] [${timestamp}] ${operation} client=${details.client || 'anon'} room=${details.room || 'none'}`, details);
 }
 
 function removeClientFromRoom(ws: WebSocket, session: ClientSession, explicitLeave = false): void {
@@ -181,13 +176,19 @@ function removeClientFromRoom(ws: WebSocket, session: ClientSession, explicitLea
   }
 }
 
-wss.on('connection', (ws: WebSocket) => {
+wss.on('connection', (ws: WebSocket, request) => {
   const userId = crypto.randomUUID();
   const session: ClientSession = { userId, roomId: null };
   socketSessions.set(ws, session);
+  const address = clientAddress(request, trustHops);
+  const creates = new WindowLimiter(10, 600_000, 1);
+  const joins = new WindowLimiter(30, 600_000, 1);
+  const messages = new WindowLimiter(120, 10_000, 1);
+  ws.on('error', () => ws.terminate());
   logRoom('CLIENT_CONNECTED', { client: userId });
 
   ws.on('message', (rawMessage: string) => {
+    if (!messages.take('socket')) { ws.close(1008, 'Too many updates'); return; }
     let msg: any;
     try {
       msg = JSON.parse(rawMessage.toString());
@@ -197,6 +198,12 @@ wss.on('connection', (ws: WebSocket) => {
     }
 
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'CREATE_ROOM' && (!creates.take('socket') || !createsByAddress.take(address))) {
+      sendTo(ws, { type: 'ROOM_ERROR', senderId: 'SERVER', message: 'Too many new rooms. Please try again later.' }); return;
+    }
+    if ((msg.type === 'JOIN_ROOM' || msg.type === 'RECONNECT_ROOM') && (!joins.take('socket') || !joinsByAddress.take(address))) {
+      sendTo(ws, { type: 'ROOM_ERROR', senderId: 'SERVER', message: 'Too many join attempts. Please try again later.' }); return;
+    }
     if (msg.type === 'PING') {
       sendTo(ws, { type: 'PONG' });
       return;
@@ -212,7 +219,7 @@ wss.on('connection', (ws: WebSocket) => {
       }
     }
     if (msg.senderId !== undefined && (typeof msg.senderId !== 'string' || msg.senderId.length > 100)) return;
-    if (msg.roomId !== undefined && typeof msg.roomId !== 'string') return;
+    if (msg.roomId !== undefined && (typeof msg.roomId !== 'string' || msg.roomId.length > 100)) return;
     // Allow client to supply a persistent client identifier if provided
     const clientSpecifiedId = msg.senderId || userId;
     if (session.roomId && session.userId !== clientSpecifiedId) return;
@@ -448,7 +455,7 @@ wss.on('connection', (ws: WebSocket) => {
         const targetRoomId = (msg.roomId || session.roomId || '').toUpperCase().trim();
         const chatText = typeof msg.message === 'string' ? msg.message.trim() : '';
 
-        console.log(`[CHAT RECEIVED]\nroom=${targetRoomId}\nsender=${clientSpecifiedId}`);
+        if (process.env.BBTV_DEBUG === '1') console.log(`[CHAT RECEIVED]\nroom=${targetRoomId}\nsender=${clientSpecifiedId}`);
 
         // 1. Validate room exists
         const room = rooms.get(targetRoomId);
@@ -482,7 +489,7 @@ wss.on('connection', (ws: WebSocket) => {
         }
 
         const members = Array.from(room.clients.keys());
-        console.log(`[CHAT ROOM MEMBERS]\nroom=${targetRoomId}\nmembers=[${members.join(', ')}]`);
+        if (process.env.BBTV_DEBUG === '1') console.log(`[CHAT ROOM MEMBERS]\nroom=${targetRoomId}\nmembers=[${members.join(', ')}]`);
 
         const chatPayload = {
           type: 'CHAT_MESSAGE',
@@ -498,7 +505,7 @@ wss.on('connection', (ws: WebSocket) => {
         // Broadcast to every OTHER client in the SAME ROOM
         room.clients.forEach((clientWs, memberId) => {
           if (memberId !== clientSpecifiedId) {
-            console.log(`[CHAT BROADCAST]\ntarget=${memberId}`);
+            if (process.env.BBTV_DEBUG === '1') console.log(`[CHAT BROADCAST]\ntarget=${memberId}`);
             sendTo(clientWs, chatPayload);
           }
         });
@@ -528,7 +535,7 @@ wss.on('connection', (ws: WebSocket) => {
           room.watch = { ...room.watch, position: watchPosition(room.watch, Date.now()), playing: false, ready: [], updatedAt: Date.now(), revision: room.watch.revision + 1 };
         }
         const targetId = msg.targetId;
-        console.log(`[WEBRTC SIGNAL] type=${msg.type} room=${currentRoomId} from=${clientSpecifiedId} target=${targetId || 'broadcast'}`);
+        if (process.env.BBTV_DEBUG === '1') console.log(`[WEBRTC SIGNAL] type=${msg.type} room=${currentRoomId} from=${clientSpecifiedId} target=${targetId || 'broadcast'}`);
 
         if (targetId && room.clients.has(targetId)) {
           const targetWs = room.clients.get(targetId)!;
@@ -564,7 +571,7 @@ wss.on('connection', (ws: WebSocket) => {
 });
 
 async function start() {
-  if (process.env.NODE_ENV !== 'production') {
+  if (development) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -572,6 +579,9 @@ async function start() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    if (!existsSync(path.join(distPath, 'index.html'))) {
+      throw new Error('dist/index.html is missing. Run npm run build before npm start.');
+    }
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -583,4 +593,4 @@ async function start() {
   });
 }
 
-start();
+start().catch(error => { console.error('BBTV failed to start:', error); process.exit(1); });

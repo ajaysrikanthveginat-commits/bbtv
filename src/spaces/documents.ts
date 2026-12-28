@@ -1,15 +1,7 @@
-import {validCards} from "./cards";
-import { inkColors, modes, type AvatarProfile, type InkStroke, type RoomBackup, type RoomDocument, type Space } from "./protocol";
+import {validCards} from "./cards.ts";
+import { inkColors, modes, type InkStroke, type RoomBackup, type RoomDocument, type Space } from "./protocol.ts";
 
-export const defaultAvatar: AvatarProfile = {skin:1,hair:0,background:0,glasses:false,expression:"smile"};
-export function validAvatar(value: unknown): value is AvatarProfile {
-  const avatar = value as AvatarProfile;
-  return !!avatar && Object.keys(avatar).every(key=>["skin","hair","background","glasses","expression"].includes(key)) &&
-    Number.isInteger(avatar.skin) && avatar.skin >= 0 && avatar.skin < 5 &&
-    Number.isInteger(avatar.hair) && avatar.hair >= 0 && avatar.hair < 4 &&
-    Number.isInteger(avatar.background) && avatar.background >= 0 && avatar.background < 5 &&
-    typeof avatar.glasses === "boolean" && ["smile","laugh","wow","calm"].includes(avatar.expression);
-}
+export {defaultAvatar, validAvatar} from "./avatarProfile.ts";
 export function roomDocument(space: Space | RoomDocument): RoomDocument {
   return {cards:space.cards,id:space.id,name:space.name,mode:space.mode,notes:space.notes,watch:space.watch,drawing:space.drawing,
     page:space.page,pages:space.pages,version:space.version,updatedAt:space.updatedAt};
@@ -28,7 +20,7 @@ export function validBackup(value: unknown): value is RoomBackup {
   const doc = backup.document;
   if(doc.cards !== undefined && !validCards(doc.cards)) return false;
   if (typeof doc.name !== "string" || !doc.name.trim() || doc.name.length > 64 || !modes.includes(doc.mode)) return false;
-  if (!Array.isArray(doc.pages) || !doc.pages.length || doc.pages.length > 6 || !doc.pages.some(page => page.id === doc.page)) return false;
+  if (!Array.isArray(doc.pages) || !doc.pages.length || doc.pages.length > 6 || !doc.pages.some(page => page?.id === doc.page)) return false;
   const pageIds = new Set<string>(), strokeIds = new Set<string>();
   let points = 0;
   for (const page of doc.pages) {

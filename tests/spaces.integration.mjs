@@ -69,6 +69,10 @@ try {
     return { ws, joined };
   };
   const guest = await joinRoom("Sam");
+  const impostor=await client();
+  assert.match((await perform(impostor,{type:"join",room:initial.inviteCode,name:"Impostor",ownerKey:"f".repeat(48)},e=>e.type==="error")).message,/invalid/);
+  assert.match((await perform(impostor,{type:"join",room:initial.inviteCode,name:"Impostor",resumeKey:initial.resumeKey},e=>e.type==="error")).message,/owner credential/);
+  assert.match((await perform(impostor,{type:"join",room:initial.room,name:"Second tab",ownerKey:initial.ownerKey},e=>e.type==="error")).message,/already connected/);
   await joinRoom("Noa");
   const joined4 = receive(host, event => event.type === "state" && event.space.members.length === 4);
   await joinRoom("Priya");
@@ -159,12 +163,12 @@ try {
   const recovered=await perform(back,{type:"restore",backup},event=>event.type==="state");
   assert.equal(recovered.space.pages.length,2);
   const viewer=await client();
-  await perform(viewer,{type:"join",room:reopened.space.inviteCode,name:"Sam"},event=>event.type==="joined");
-  assert.match((await perform(viewer,{type:"restore",backup},event=>event.type==="error")).message,/hosting/);
+  const viewerJoined=await perform(viewer,{type:"join",room:reopened.space.inviteCode,name:"Sam"},event=>event.type==="joined");
+  assert.match((await perform(viewer,{type:"restore",backup},event=>event.type==="error")).message,/owner/);
   const pointer=receive(viewer,event=>event.type==="pointer");
   back.send(JSON.stringify({type:"pointer",surface:"board",page:"first",x:350,y:250}));
   assert.equal((await pointer).pointer.x,350);
-  const profile={skin:3,hair:1,background:2,glasses:true,expression:"smile"};
+  const profile={skin:3,hair:1,background:2,glasses:true,expression:"smile",outfit:4};
   const profiled=await perform(back,{type:"profile",avatar:profile},event=>event.type==="state");
   assert.deepEqual(profiled.space.members[0].avatar,profile);
   await perform(back,{type:"mode",mode:"family"},event=>event.type==="state"&&event.space.mode==="family");
@@ -185,6 +189,18 @@ try {
   assert.ok(archive,"A database backup should be written");
   const archived=new DatabaseSync(join(directory,"backups",archive));
   assert.equal(archived.prepare("PRAGMA integrity_check").get().integrity_check,"ok");archived.close();
+  // A guest becomes the session host, not the durable owner, and ownership takes precedence on return.
+  const promoted=receive(viewer,event=>event.type==="state"&&event.space.host===viewerJoined.id&&event.space.members.length===1);
+  back.close();
+  const promotion=await promoted;
+  assert.equal(promotion.space.members[0].owner,false);
+  await perform(viewer,{type:"mode",mode:"meet"},event=>event.type==="state"&&event.space.mode==="meet");
+  assert.match((await perform(viewer,{type:"history"},event=>event.type==="error")).message,/owner/);
+  const returned=await client();
+  const restoredOwner=await perform(returned,{type:"join",room:initial.room,name:"Alex",ownerKey:initial.ownerKey},event=>event.type==="state"&&event.space.members.some(member=>member.owner));
+  assert.equal(restoredOwner.space.host,restoredOwner.space.members.find(member=>member.owner).id);
+  assert.equal(restoredOwner.space.members.filter(member=>member.owner).length,1);
+  assert.match((await perform(viewer,{type:"mode",mode:"watch"},event=>event.type==="error")).message,/hosting/);
   console.log("PASS: calls, legacy migration, pages, undo/redo, saving, backup/restore, pointers, profiles, reactions, room presence, and database backup integrity");
 } finally {
   await stop();

@@ -1,3 +1,4 @@
+import { useRemoteTrack } from "../shared/useRemoteTrack";
 import {PrivateRooms} from "./PrivateRooms";
 import {clearRecent} from "./cache";
 import {validBackup} from "./documents";
@@ -27,6 +28,10 @@ import {Scene} from "./Scene";
 import "./studio.css";
 import {TryRoom} from "./TryRoom";
 import { Pendant } from "./Pendant";
+import {GameNight} from "./GameNight";
+import {FamilyCircle} from "./FamilyCircle";
+import {MeetingTools} from "./MeetingTools";
+import "./together.css";
 
 const activities = {
   study: { title: "Study", detail: "Work through questions together", icon: BookOpen, board: "Study board", description: "Save questions and explanations for your next session." },
@@ -35,7 +40,7 @@ const activities = {
   watch: { title: "Watch", detail: "Press play on the same screen", icon: Clapperboard, board: "Shared moments", description: "Pin scenes while you watch and jump back to them together." },
 };
 type SavedRoom = { id: string; name: string; mode: Mode };
-const getInvite = () => new URLSearchParams(location.search).get("space") || "";
+const getInvite = () => {const p=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1));return fragment.get("circle")||p.get("circle")||p.get("space")||"";};
 
 function trackPointer(event: PointerEvent<HTMLElement>) {
   if (event.pointerType !== "mouse" || !matchMedia("(prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine)").matches) return;
@@ -53,26 +58,19 @@ function resetPointer(event: PointerEvent<HTMLElement>) {
 function Player({ stream, muted = false, label, audioOnly = false, enableLabel = "Enable room audio" }: {
   stream?: MediaStream; muted?: boolean; label?: string; audioOnly?: boolean; enableLabel?: string;
 }) {
-  const element = useRef<HTMLMediaElement | null>(null);
-  const [blocked, setBlocked] = useState(false);
-  useEffect(() => {
-    const target = element.current;
-    if (!target || !stream) return;
-    let active = true;
-    target.srcObject = stream;
-    void target.play().then(() => { if (active) setBlocked(false); }).catch(() => { if (active && !muted) setBlocked(true); });
-    return () => { active = false; target.srcObject = null; };
-  }, [stream, muted, audioOnly]);
+  const camera = useRemoteTrack<HTMLVideoElement>(audioOnly ? undefined : stream?.getVideoTracks()[0], true);
+  const sound = useRemoteTrack<HTMLAudioElement>(muted ? undefined : stream?.getAudioTracks()[0], false);
   return <>
-    {audioOnly ? <audio ref={node => { element.current = node; }} autoPlay aria-label={label}/> : <video ref={node => { element.current = node; }} autoPlay muted={muted} playsInline aria-label={label}/>}
-    {blocked && stream && <button className="space-button resume-audio" onClick={() => { void element.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>{enableLabel}</button>}
+    {!audioOnly && <video ref={camera.ref} autoPlay muted playsInline aria-label={label}/>}
+    {!muted && <audio ref={sound.ref} autoPlay aria-label={audioOnly ? label : undefined}/>}
+    {sound.blocked && <button className="space-button resume-audio" onClick={sound.resume}>{enableLabel}</button>}
   </>;
 }
 
 function Tile({ member, stream, own, focused, onFocus }: { member: Member; stream?: MediaStream; own: boolean; focused?:boolean; onFocus?:()=>void }) {
   return <div className={`space-tile ${member.hand ? "hand-raised" : ""} ${member.video && stream ? "tile-live" : ""} ${focused?"tile-focused":""}`}>
     <div className="space-avatar" aria-hidden="true">{member.avatar?<Avatar profile={member.avatar}/>:member.name.slice(0,1).toUpperCase()}</div>
-    {(member.video || member.audio) && stream && <Player stream={stream} muted={own} audioOnly={!member.video} label={`${member.name} camera`}/>}
+    {(member.video || member.audio) && stream && <Player stream={stream} muted={own || !member.audio} audioOnly={!member.video} label={`${member.name} camera`}/>}
     <div className="tile-caption"><span>{member.name}{own && <small> · You</small>}</span>{member.hand ? <Hand size={16} aria-label="Hand raised"/> : member.audio ? <Mic size={15} aria-label="Mic on"/> : <MicOff size={15} aria-label="Mic off"/>}</div>
     {onFocus&&<button className="tile-focus" aria-label={`Focus on ${member.name}`} aria-pressed={!!focused} onClick={onFocus}>{focused?"Unpin":"Focus"}</button>}
   </div>;
@@ -81,7 +79,14 @@ function Tile({ member, stream, own, focused, onFocus }: { member: Member; strea
 export default function Spaces() {
   const r = useRoom();
   const [invite, setInvite] = useState(getInvite);
+  useEffect(() => {
+    // Following a family link from /spaces can change only the URL fragment.
+    const syncInvite = () => { if (!r.space && !r.joining) setInvite(getInvite()); };
+    window.addEventListener("hashchange", syncInvite);
+    return () => window.removeEventListener("hashchange", syncInvite);
+  }, [r.space?.id, r.joining]);
   const [name, setName] = useState("");
+  const [recoveryKey,setRecoveryKey]=useState("");
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<Mode>(()=>modes.find(m=>m===new URLSearchParams(location.search).get("mode"))||"study");
   const [joinURL, setJoinURL] = useState("");
@@ -135,11 +140,11 @@ export default function Spaces() {
 
   function pickInvite(value: string) {
     const text = value.trim();
-    if (/^[a-f0-9]{24}$/i.test(text)) return text.toLowerCase();
+    if (/^(?:[a-f0-9]{24}|[a-f0-9]{48})$/i.test(text)) return text.toLowerCase();
     try {
       const url = new URL(text, location.origin);
-      const candidate = url.searchParams.get("space") || "";
-      if (url.origin === location.origin && /^[a-f0-9]{24}$/i.test(candidate)) return candidate.toLowerCase();
+      const candidate = new URLSearchParams(url.hash.slice(1)).get("circle")||url.searchParams.get("circle")||url.searchParams.get("space") || "";
+      if (url.origin === location.origin && /^(?:[a-f0-9]{24}|[a-f0-9]{48})$/i.test(candidate)) return candidate.toLowerCase();
     } catch { /* report through the form */ }
     return "";
   }
@@ -154,7 +159,8 @@ export default function Spaces() {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (invite) {
-      r.begin({ type: "join", room: invite, name });
+      r.begin({ type: "join", room: invite, name,ownerKey:recoveryKey.trim()||undefined });
+      setRecoveryKey("");
     } else {
       r.begin({ type: "create", title, name, mode });
     }
@@ -166,7 +172,7 @@ export default function Spaces() {
   function leave() {
     shareDialog.current?.close();
     history.replaceState({}, "", "/spaces");
-    setTitle("");setInvite(""); setPanel("board"); setFocus(false); setNote(""); setChat("");
+    setTitle("");setInvite("");setRecoveryKey(""); setPanel("board"); setFocus(false); setNote(""); setChat("");
     r.leave();
   }
 
@@ -233,6 +239,7 @@ export default function Spaces() {
         </div>
         <form className="space-entry" onSubmit={submit}>
           <label htmlFor="space-name">Your name</label><input id="space-name" required value={name} onChange={event => setName(event.target.value)} maxLength={32} placeholder="e.g. Alex" autoComplete="off"/>
+          {invite&&<details><summary>Reclaim ownership (optional)</summary><label>Owner recovery key<input type="password" autoComplete="off" maxLength={48} pattern="[a-f0-9]{48}" value={recoveryKey} onChange={e=>setRecoveryKey(e.target.value)} placeholder="Private owner key"/></label><small>Only use this if you created the room and saved its private key.</small></details>}
           {!invite && <><label htmlFor="space-title">Room name</label><input id="space-title" required value={title} onChange={event => setTitle(event.target.value)} maxLength={64} placeholder="e.g. Friday study group"/></>}
           <button type="button" className="space-text-button device-check-action" onClick={()=>setCheckDevices(true)}><Video size={15}/> Check camera & microphone</button>
           <button className="space-button solid" disabled={r.joining || !name.trim() || (!invite && !title.trim())}>{r.joining ? "Opening…" : invite ? "Join room" : "Create room"}<ArrowRight size={17}/></button>
@@ -266,6 +273,7 @@ export default function Spaces() {
       <button className="space-icon" onClick={leave} aria-label="Back to rooms"><ArrowLeft size={20}/></button>
       <div><strong>{space.name}</strong><span><i className={r.online ? "online" : ""}/>{r.online ? `${space.members.length} of ${capacity} seats` : "Reconnecting…"}</span></div>
       <span className="room-mode-label">{space.mode === "study" ? <BookOpen size={14}/> : space.mode === "family" ? <Heart size={14}/> : space.mode === "meet" ? <LayoutGrid size={14}/> : <Clapperboard size={14}/>} {current.title}</span>
+      {space.recording?.phase==="recording"&&<span className="recording-banner" role="status">● REC</span>}
       <button className="space-button invite-action" onClick={() => { setCopy(false); shareDialog.current?.showModal(); }}><Copy size={15}/> Invite</button>
       {!r.online&&<button className="space-button solid reconnect-action" onClick={r.reconnect}>Reconnect</button>}
     </header>
@@ -289,7 +297,9 @@ export default function Spaces() {
         {space.mode!=="meet"&&<RoomAccent key={"accent:"+space.id+":"+space.mode} mode={space.mode} online={r.online} sendChat={text=>r.send({type:"chat",text})}/>}
         </div>
         {space.mode==="meet"&&<Meeting space={space} send={r.send} host={host} online={r.online} offset={r.offset} file={r.file}/>}
+        {space.mode==="meet"&&<MeetingTools key={space.id} space={space} id={r.id} host={host} online={r.online} local={r.local} remote={r.remote} send={r.send}/>}
         {space.mode==="family"&&<FamilyTime invite={space.inviteCode||""}/>}
+        {(space.mode==="family"||space.mode==="watch")&&<><FamilyCircle key={space.id} space={space} owner={!!own?.owner} host={host} online={r.online} offset={r.offset} persistent={r.persistent} pass={r.circlePass} ownerKey={own?.owner?readLocal("bbtv.owner."+space.id):""} send={r.send}/><GameNight space={space} own={own?.writer||""} host={host} online={r.online} send={r.send}/></>}
         <CardShelf key={space.id+space.mode} space={space} send={r.send} host={host} online={r.online} offset={r.offset}/>
         <div className="media-stage">
           {drawingVisible && <Whiteboard drawing={space.drawing} ink={space.ink} writer={own?.writer || r.id} host={host} online={r.online} error={r.error} send={r.send}

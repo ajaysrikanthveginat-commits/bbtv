@@ -1,3 +1,4 @@
+import { durationHint } from "../shared/mediaDuration";
 import { useEffect, useRef, useState } from "react";
 import { Film, Pause, Play, Link2, Maximize2, Clapperboard } from "lucide-react";
 import { watchPosition, type WatchAction, type WatchState } from "../shared/watch";
@@ -44,14 +45,22 @@ export function Screen({ watch, id, host, count, offset, online, act }: {
     } else player.pause();
   }, [watch, now, offset, duration, online, blocked, loaded, countdown]);
 
+  function inspectVideo(player: HTMLVideoElement) {
+    if (player.readyState < 3 || player !== video.current) return;
+    const length = player.duration;
+    if (Number.isFinite(length) && length > 0) {
+      setReadySource(watch.url); setDuration(length);
+      setError(previous => previous === durationHint ? "" : previous);
+    } else {
+      setReadySource(""); setDuration(0); setError(durationHint);
+    }
+  }
+
   return <section className="space-screen" aria-label="Shared video">
     <div className="screen-projection" ref={stage}>
       {watch.url ? <video key={watch.url} ref={video} aria-label="Room video" src={watch.url} playsInline preload="auto"
-        onCanPlay={event => {
-          const length = event.currentTarget.duration;
-          if (Number.isFinite(length) && length > 0) { setReadySource(watch.url); setDuration(length); }
-          else setError("Choose a video with a fixed duration.");
-        }}
+        onCanPlay={event => inspectVideo(event.currentTarget)}
+        onDurationChange={event => inspectVideo(event.currentTarget)}
         onTimeUpdate={event => setPosition(event.currentTarget.currentTime)}
         onError={() => { setReadySource(""); setError("The video couldn’t load. Use a direct MP4 or WebM link."); if (ready) act({ kind: "ready", ready: false }); }}
         onEnded={() => { if (canControl && watch.playing) act({ kind: "pause" }); }}

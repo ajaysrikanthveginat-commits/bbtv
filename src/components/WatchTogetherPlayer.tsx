@@ -1,3 +1,4 @@
+import { durationHint } from "../shared/mediaDuration";
 import { useEffect, useRef, useState } from "react";
 import {
   Film,
@@ -53,6 +54,17 @@ export function WatchTogetherPlayer({
   const isHost = host === userId;
   const canControl = connected && !!state && (isHost || state.allowControl);
   const ready = !!state?.ready.includes(userId);
+  function inspectVideo(player: HTMLVideoElement) {
+    if (player !== video.current) return;
+    const length = player.duration;
+    if (Number.isFinite(length) && length > 0) {
+      setDuration(length);
+      setLoaded(player.readyState >= 3);
+      setError(previous => previous === durationHint ? "" : previous);
+    } else if (player.readyState >= 1) {
+      setLoaded(false); setDuration(0); setError(durationHint);
+    }
+  }
   const send = (action: WatchAction) => {
     setError("");
     if (
@@ -184,16 +196,10 @@ export function WatchTogetherPlayer({
             ref={video}
             src={state.url}
             playsInline
-            preload="metadata"
-            onLoadedMetadata={(event) => {
-              const d = event.currentTarget.duration;
-              if (!Number.isFinite(d) || d <= 0) {
-                setError("This player needs a video with a fixed duration.");
-                return;
-              }
-              setDuration(d);
-            }}
-            onCanPlay={(event) => setLoaded(Number.isFinite(event.currentTarget.duration) && event.currentTarget.duration > 0)}
+            preload="auto"
+            onDurationChange={event => inspectVideo(event.currentTarget)}
+            onLoadedMetadata={event => inspectVideo(event.currentTarget)}
+            onCanPlay={event => inspectVideo(event.currentTarget)}
             onTimeUpdate={(event) =>
               setPosition(event.currentTarget.currentTime)
             }

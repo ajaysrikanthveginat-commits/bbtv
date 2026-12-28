@@ -1,3 +1,4 @@
+import { DEBUG } from '../shared/debug';
 import { SignalingMessage } from '../types/signaling';
 
 type MessageHandler = (message: SignalingMessage) => void;
@@ -43,7 +44,7 @@ export class SignalingService {
         this.notifyConnectionState(true);
         this.startHeartbeat();
         if (this.hasInitiallyConnected) {
-          console.log('[SignalingService] WebSocket RECONNECTED, notifying handlers');
+          DEBUG && console.log('[SignalingService] WebSocket RECONNECTED, notifying handlers');
           this.reconnectHandlers.forEach((handler) => {
             try {
               handler();
@@ -63,11 +64,11 @@ export class SignalingService {
           }
           this.rxCount++;
           if ((message as any).type !== 'PONG') {
-            console.log(`[WS RX] type=${message.type} room=${message.roomId || ''} sender=${message.senderId || ''}`);
+            DEBUG && console.log(`[WS RX] type=${message.type} room=${message.roomId || ''} sender=${message.senderId || ''}`);
           }
           this.notifyMessage(message);
         } catch (err) {
-          console.error('[SignalingService] Failed to parse message:', err, event.data);
+          console.error('[SignalingService] Failed to parse message:', err);
         }
       };
 
@@ -98,7 +99,7 @@ export class SignalingService {
     try {
       this.txCount++;
       if ((message as any).type !== 'PING') {
-        console.log(`[WS TX] type=${message.type} room=${message.roomId || ''} sender=${message.senderId || ''}`);
+        DEBUG && console.log(`[WS TX] type=${message.type} room=${message.roomId || ''} sender=${message.senderId || ''}`);
       }
       let resumeToken: string | null = null;
       if (message.type === 'JOIN_ROOM' || message.type === 'RECONNECT_ROOM') {
@@ -157,7 +158,7 @@ export class SignalingService {
     if (this.reconnectTimer || this.isExplicitlyClosed) return;
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
-      console.log('[SignalingService] Attempting to reconnect...');
+      DEBUG && console.log('[SignalingService] Attempting to reconnect...');
       this.connect();
     }, 2000);
   }

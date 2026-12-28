@@ -1,3 +1,4 @@
+import { DEBUG } from '../shared/debug';
 import { captureDisplay } from "../shared/displayMedia";
 
 export interface WebRTCEventCallbacks {
@@ -50,15 +51,16 @@ export class WebRTCManager {
     this.logPeerIdentity();
   }
 
+  private ice: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+  public setIceConfiguration(iceServers?: RTCIceServer[], iceTransportPolicy: RTCIceTransportPolicy = 'all') {
+    if (!iceServers) return;
+    this.ice = { iceServers, iceTransportPolicy };
+    this.pc?.setConfiguration(this.getConfiguration());
+  }
+
   public getConfiguration(): RTCConfiguration {
-    return {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' },
-      ],
-      iceCandidatePoolSize: 2,
-    };
+    return { ...this.ice, iceCandidatePoolSize: 2 };
   }
 
   public logPeerIdentity(): void {
@@ -66,7 +68,7 @@ export class WebRTCManager {
     const remoteRole = this.role === 'host' ? 'PARTICIPANT' : 'HOST';
     const direction = this.role === 'host' ? 'HOST → PARTICIPANT' : 'PARTICIPANT → HOST';
 
-    console.log(
+    DEBUG && console.log(
       `[WEBRTC]\n` +
       `LOCAL PEER: ${this.localUserId} (${localRole})\n` +
       `REMOTE PEER: ${this.remoteUserId || 'unknown'} (${remoteRole})\n` +
@@ -113,7 +115,7 @@ export class WebRTCManager {
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
-        console.log(
+        DEBUG && console.log(
           `[ICE CANDIDATE LOCAL] peer=${this.role.toUpperCase()} type=${event.candidate.type || 'unknown'} candidate=${event.candidate.candidate?.slice(0, 30)}...`
         );
         this.callbacks.onLog(`Local ICE candidate generated: ${event.candidate.type || 'candidate'}`, 'info');
@@ -181,7 +183,7 @@ export class WebRTCManager {
       const streams = event.streams;
       const isHost = this.role === 'host';
 
-      console.log(
+      DEBUG && console.log(
         `[MEDIA DEBUG]\n` +
         `REMOTE TRACK:\n` +
         `kind: ${track.kind}\n` +
@@ -192,7 +194,7 @@ export class WebRTCManager {
       );
 
       if (isHost) {
-        console.log(
+        DEBUG && console.log(
           `[HOST ONTRACK]\n` +
           `sender: ${transceiver?.sender?.track?.id || 'none'}\n` +
           `receiver: ${receiver?.track?.id || 'none'}\n` +
@@ -205,7 +207,7 @@ export class WebRTCManager {
           `streams.length: ${streams ? streams.length : 0}`
         );
       } else {
-        console.log(
+        DEBUG && console.log(
           `[PARTICIPANT ONTRACK]\n` +
           `sender: ${transceiver?.sender?.track?.id || 'none'}\n` +
           `receiver: ${receiver?.track?.id || 'none'}\n` +
@@ -225,7 +227,7 @@ export class WebRTCManager {
 
       // Track frame delivery / unmute listeners
       track.onunmute = () => {
-        console.log(
+        DEBUG && console.log(
           `[MEDIA DEBUG]\n` +
           `REMOTE TRACK UNMUTED:\n` +
           `kind: ${track.kind}\n` +
@@ -233,7 +235,7 @@ export class WebRTCManager {
           `readyState: ${track.readyState}\n` +
           `muted: ${track.muted}`
         );
-        console.log(`[REMOTE TRACK UNMUTE] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id} readyState=${track.readyState}`);
+        DEBUG && console.log(`[REMOTE TRACK UNMUTE] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id} readyState=${track.readyState}`);
         this.callbacks.onLog(
           `[TRACK UNMUTE] Remote ${isScreenTrack ? 'screen' : track.kind} track received RTP packets: ${track.id.slice(0, 6)}`,
           'success'
@@ -246,12 +248,12 @@ export class WebRTCManager {
       };
 
       track.onmute = () => {
-        console.log(`[REMOTE TRACK MUTE] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id}`);
+        DEBUG && console.log(`[REMOTE TRACK MUTE] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id}`);
         this.callbacks.onLog(`[TRACK MUTE] Remote ${track.kind} track muted: ${track.id.slice(0, 6)}`, 'warn');
       };
 
       track.onended = () => {
-        console.log(`[REMOTE TRACK ENDED] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id}`);
+        DEBUG && console.log(`[REMOTE TRACK ENDED] role=${this.role.toUpperCase()} kind=${track.kind} id=${track.id}`);
         this.callbacks.onLog(`[TRACK ENDED] Remote ${track.kind} track ended: ${track.id.slice(0, 6)}`, 'info');
         if (isScreenTrack) {
           this.remoteScreenStream.removeTrack(track);
@@ -293,7 +295,7 @@ export class WebRTCManager {
           this.remoteStream.addTrack(track);
         }
 
-        console.log(
+        DEBUG && console.log(
           `[REMOTE STREAM INSPECT]\n` +
           `remoteStream.id: ${this.remoteStream.id}\n` +
           `remoteStream.getTracks(): [${this.remoteStream.getTracks().map((t) => `${t.kind}:${t.id}`).join(', ')}]\n` +
@@ -301,7 +303,7 @@ export class WebRTCManager {
           `remoteStream.getAudioTracks(): ${this.remoteStream.getAudioTracks().length}`
         );
 
-        console.log(`REMOTE STREAM ID = ${this.remoteStream.id}`);
+        DEBUG && console.log(`REMOTE STREAM ID = ${this.remoteStream.id}`);
 
         this.callbacks.onLog(
           `Remote ${track.kind} track attached to stream ${this.remoteStream.id.slice(0, 8)} (${this.remoteStream.getVideoTracks().length}V / ${this.remoteStream.getAudioTracks().length}A)`,
@@ -406,7 +408,7 @@ export class WebRTCManager {
         `remoteCandidates=[${remoteTypes.join(', ') || 'none'}] | ` +
         `pairs=${pairMessages.join(' || ') || 'none'}`;
 
-      console.log(message);
+      DEBUG && console.log(message);
       this.callbacks.onLog(message, 'info');
     } catch (error) {
       console.warn('[ICE DIAGNOSTIC] getStats failed:', error);
@@ -441,7 +443,7 @@ export class WebRTCManager {
         pc.addTrack(track, this.localStream);
       }
 
-      console.log(
+      DEBUG && console.log(
         `[ADD TRACK]\n` +
         `sender=${roleName}\n` +
         `target=${targetName}\n` +
@@ -476,7 +478,7 @@ export class WebRTCManager {
     const audioTransceiver = transceivers.find((t) => t.receiver.track.kind === 'audio');
     const videoTransceiver = transceivers.find((t) => t.receiver.track.kind === 'video');
 
-    console.log(
+    DEBUG && console.log(
       `[MEDIA DEBUG]\n` +
       `LOCAL CAMERA:\n` +
       `track.id: ${videoTrack ? videoTrack.id : 'none'}\n` +
@@ -511,10 +513,10 @@ export class WebRTCManager {
   public logSenders(): void {
     if (!this.pc) return;
     const senders = this.pc.getSenders();
-    console.log(`[RTCRtpSender INSPECTION] role=${this.role.toUpperCase()} count=${senders.length}`);
+    DEBUG && console.log(`[RTCRtpSender INSPECTION] role=${this.role.toUpperCase()} count=${senders.length}`);
     senders.forEach((sender, idx) => {
       const track = sender.track;
-      console.log(
+      DEBUG && console.log(
         `[RTCRtpSender ${idx}]\n` +
         `sender.track.kind: ${track ? track.kind : 'null'}\n` +
         `sender.track.id: ${track ? track.id : 'null'}\n` +
@@ -531,9 +533,9 @@ export class WebRTCManager {
     const roleName = this.role === 'host' ? 'HOST' : 'PARTICIPANT';
     const remoteRoleName = this.role === 'host' ? 'PARTICIPANT' : 'HOST';
 
-    console.log(`[TRANSCEIVERS INSPECTION] peer=${roleName} count=${transceivers.length}`);
+    DEBUG && console.log(`[TRANSCEIVERS INSPECTION] peer=${roleName} count=${transceivers.length}`);
     transceivers.forEach((t, idx) => {
-      console.log(
+      DEBUG && console.log(
         `[TRANSCEIVER ${idx}]\n` +
         `local peer: ${roleName} (${this.localUserId})\n` +
         `remote peer: ${remoteRoleName} (${this.remoteUserId || 'unknown'})\n` +
@@ -565,7 +567,7 @@ export class WebRTCManager {
       }
     }
 
-    console.log(
+    DEBUG && console.log(
       `[SDP INSPECTION ${type}]\n` +
       `role=${this.role.toUpperCase()} client=${this.localUserId}\n` +
       `media sections:\n` +
@@ -710,7 +712,7 @@ export class WebRTCManager {
   public async handleIceCandidate(candidateInit: RTCIceCandidateInit): Promise<void> {
     if (!candidateInit || !candidateInit.candidate) return;
 
-    console.log(`[ICE CANDIDATE REMOTE] role=${this.role.toUpperCase()} candidate=${candidateInit.candidate.slice(0, 30)}...`);
+    DEBUG && console.log(`[ICE CANDIDATE REMOTE] role=${this.role.toUpperCase()} candidate=${candidateInit.candidate.slice(0, 30)}...`);
 
     if (!this.pc || !this.pc.remoteDescription) {
       this.callbacks.onLog('Queuing ICE candidate (remote description not ready yet)', 'info');
@@ -898,7 +900,7 @@ export class WebRTCManager {
       const aSenderTrack = audioSender?.track;
 
       if (outboundVideo) {
-        console.log(
+        DEBUG && console.log(
           `[OUTBOUND VIDEO RTP]\n` +
           `role: ${this.role.toUpperCase()}\n` +
           `packetsSent: ${outboundVideo.packetsSent ?? 0}\n` +
@@ -916,7 +918,7 @@ export class WebRTCManager {
       }
 
       if (outboundAudio) {
-        console.log(
+        DEBUG && console.log(
           `[OUTBOUND AUDIO RTP]\n` +
           `role: ${this.role.toUpperCase()}\n` +
           `packetsSent: ${outboundAudio.packetsSent ?? 0}\n` +
@@ -930,7 +932,7 @@ export class WebRTCManager {
       }
 
       if (inboundVideo) {
-        console.log(
+        DEBUG && console.log(
           `[INBOUND VIDEO RTP]\n` +
           `role: ${this.role.toUpperCase()}\n` +
           `packetsReceived: ${inboundVideo.packetsReceived ?? 0}\n` +
@@ -946,7 +948,7 @@ export class WebRTCManager {
       }
 
       if (inboundAudio) {
-        console.log(
+        DEBUG && console.log(
           `[INBOUND AUDIO RTP]\n` +
           `role: ${this.role.toUpperCase()}\n` +
           `packetsReceived: ${inboundAudio.packetsReceived ?? 0}\n` +
@@ -958,7 +960,7 @@ export class WebRTCManager {
       }
 
       if (selectedCandidatePair) {
-        console.log(
+        DEBUG && console.log(
           `[SELECTED ICE CANDIDATE PAIR]\n` +
           `state: ${selectedCandidatePair.state}\n` +
           `nominated: ${selectedCandidatePair.nominated}\n` +
@@ -972,7 +974,7 @@ export class WebRTCManager {
       const vCodec = outboundVideo ? codecs.get(outboundVideo.codecId) : inboundVideo ? codecs.get(inboundVideo.codecId) : null;
       const aCodec = outboundAudio ? codecs.get(outboundAudio.codecId) : inboundAudio ? codecs.get(inboundAudio.codecId) : null;
       if (vCodec || aCodec) {
-        console.log(
+        DEBUG && console.log(
           `[CODEC CHECK]\n` +
           `video codec: ${vCodec ? `${vCodec.mimeType} (clockRate=${vCodec.clockRate})` : 'unknown'}\n` +
           `audio codec: ${aCodec ? `${aCodec.mimeType} (clockRate=${aCodec.clockRate})` : 'unknown'}`

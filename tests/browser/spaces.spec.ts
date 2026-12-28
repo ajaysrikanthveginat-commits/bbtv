@@ -179,7 +179,10 @@ test("the main address opens handwriting and each activity has its own room", as
     await expect(guest.getByRole("button",{name:"Download deck.pdf from Alex"})).toBeVisible();
     await expect(page.getByRole("button",{name:"Reset timer",exact:true})).toBeVisible();
     await expect(page.getByLabel("Rain volume")).toHaveCount(0);
-    await expect(page.locator("textarea")).toHaveCount(0);
+    // Meet has a caption field inside the collapsed transcript panel.
+    await expect(page.getByLabel("Write to the room board")).toHaveCount(0);
+    await expect(page.getByLabel("Caption or spoken line")).toHaveCount(1);
+    await expect(page.getByLabel("Caption or spoken line")).toBeHidden();
     await expect(guest.locator('path[data-pen="calligraphy"]')).toHaveCount(1);
     await page.getByRole("button",{name:"Discussion",exact:true}).click();
     await expect(page.getByRole("img",{name:"Drawing surface",exact:true})).toHaveCount(0);
@@ -417,6 +420,23 @@ test("fresh visits and invitations never list earlier boards",async({page})=>{
   await expect(page.locator(".spaces-home")).toHaveAttribute("data-sunset","false");
   await expect(page.getByLabel("Your name")).toHaveValue("");
   await expect(page.getByText("Private project")).toHaveCount(0);
+});
+
+test("same-tab refresh restores the owner's room, without storing owner keys in localStorage",async({page})=>{
+  await page.goto("/spaces");
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByLabel("Room name").fill("Refresh test");
+  await page.getByRole("button",{name:"Create room",exact:true}).click();
+  await expect(page.getByRole("navigation",{name:"Call controls"})).toBeVisible();
+  await page.reload();
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByRole("button",{name:"Join room",exact:true}).click();
+  await expect(page.getByLabel("Room activity")).toBeEnabled();
+  await page.getByLabel("Room activity").selectOption("meet");
+  await expect(page.getByLabel("Room activity")).toHaveValue("meet");
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith("bbtv.owner.")))).toEqual([]);
+  await page.getByRole("button",{name:"Leave",exact:true}).click();
+  expect(await page.evaluate(()=>sessionStorage.getItem("bbtv.active-owner.v1"))).toBeNull();
 });
 
 test("family story is dated and downloadable",async({page})=>{

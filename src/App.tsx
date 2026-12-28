@@ -1,3 +1,4 @@
+import { DEBUG } from './shared/debug';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { SignalingService } from './services/SignalingService';
 import { WebRTCManager } from './services/WebRTCManager';
@@ -167,9 +168,9 @@ export default function App() {
   const addSystemMessage = useCallback((text: string) => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) => [
-      ...prev,
+      ...prev.slice(-199),
       {
-        id: 'sys_' + Math.random().toString(36).substring(2, 9),
+        id: 'sys_' + crypto.randomUUID(),
         sender: 'System',
         text,
         time,
@@ -189,7 +190,7 @@ export default function App() {
 
     const webrtc = new WebRTCManager({
       onRemoteStream: (stream) => {
-        console.log(`REMOTE STREAM ID = ${stream.id}`);
+        DEBUG && console.log(`REMOTE STREAM ID = ${stream.id}`);
         addLog(
           `Attaching remote MediaStream: ${stream.id} (${stream.getVideoTracks().length}V / ${stream.getAudioTracks().length}A)`,
           'success'
@@ -204,7 +205,7 @@ export default function App() {
         }));
       },
       onRemoteScreenStream: (screenStream) => {
-        console.log(`REMOTE SCREEN STREAM ID = ${screenStream ? screenStream.id : 'null'}`);
+        DEBUG && console.log(`REMOTE SCREEN STREAM ID = ${screenStream ? screenStream.id : 'null'}`);
         setRemoteScreenStream(screenStream);
         if (screenStream) {
           setIsScreenSharing(true);
@@ -289,7 +290,7 @@ export default function App() {
     const unbindReconnected = signaling.onReconnected(() => {
       const activeRoom = roomIdRef.current;
       if (activeRoom) {
-        console.log(`[ROOM] RECONNECT_ATTEMPT client=${uid} room=${activeRoom}`);
+        DEBUG && console.log(`[ROOM] RECONNECT_ATTEMPT client=${uid} room=${activeRoom}`);
         addLog(`WebSocket reconnected: re-asserting room ${activeRoom}...`, 'info');
         signaling.send({
           type: 'RECONNECT_ROOM',
@@ -319,8 +320,8 @@ export default function App() {
         }
         case 'ROOM_JOINED': {
           const validatedRoomId = (message.roomId || '').toUpperCase().trim();
-          console.log(`[ROOM] ${message.role === 'host' ? 'ROOM_CREATED' : 'JOIN_SUCCESS'} client=${uid} room=${validatedRoomId}`);
-          console.log(`[ROOM] CLIENT_STATE client=${uid} room=${validatedRoomId} role=${message.role}`);
+          DEBUG && console.log(`[ROOM] ${message.role === 'host' ? 'ROOM_CREATED' : 'JOIN_SUCCESS'} client=${uid} room=${validatedRoomId}`);
+          DEBUG && console.log(`[ROOM] CLIENT_STATE client=${uid} room=${validatedRoomId} role=${message.role}`);
 
           // Single Source of Truth updates:
           roomIdRef.current = validatedRoomId;
@@ -338,6 +339,7 @@ export default function App() {
             setRemoteUserId(message.remoteUserId);
           }
 
+          curWebRTC.setIceConfiguration(message.iceServers, message.iceTransportPolicy);
           curWebRTC.setRoleAndRemotePeer(message.role, message.remoteUserId || null);
 
           // Update sessionStorage and URL synchronously
@@ -374,7 +376,7 @@ export default function App() {
         }
 
         case 'USER_JOINED': {
-          console.log(`[ROOM] USER_JOINED client=${uid} peer=${message.userId} room=${message.roomId}`);
+          DEBUG && console.log(`[ROOM] USER_JOINED client=${uid} peer=${message.userId} room=${message.roomId}`);
           remoteUserIdRef.current = message.userId;
           setRemoteUserId(message.userId);
           setRemoteUserName('Friend');
@@ -407,7 +409,7 @@ export default function App() {
         }
 
         case 'USER_LEFT': {
-          console.log(`[ROOM] USER_LEFT client=${uid} peer=${message.userId} room=${message.roomId}`);
+          DEBUG && console.log(`[ROOM] USER_LEFT client=${uid} peer=${message.userId} room=${message.roomId}`);
           addLog(`Remote peer ${message.userId.slice(0, 8)} left the room`, 'warn');
           addSystemMessage(`Remote friend left the room.`);
           remoteUserIdRef.current = null;
@@ -467,22 +469,20 @@ export default function App() {
         }
 
         case 'CHAT_MESSAGE': {
-          console.log(`[CHAT RECEIVED]\nroom=${message.roomId}\nsender=${message.senderId}\nmessage="${message.message}"`);
-          addLog(`[CHAT RECEIVED] From ${message.senderName || message.senderId.slice(0, 6)}: "${message.message}"`, 'info');
 
           const incomingMsg: ChatMessage = {
-            id: message.id || ('msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7)),
+            id: message.id || ('msg_' + crypto.randomUUID()),
             sender: message.senderName || (message.senderId === remoteUserIdRef.current ? 'Friend' : 'Host'),
             text: message.message,
             time: message.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             isLocal: false,
           };
-          setMessages((prev) => [...prev, incomingMsg]);
+          setMessages((prev) => [...prev.slice(-199), incomingMsg]);
           break;
         }
 
         case 'ROOM_ERROR': {
-          console.log(`[ROOM] ROOM_ERROR client=${uid} room=${message.roomId} error=${message.message}`);
+          DEBUG && console.log(`[ROOM] ROOM_ERROR client=${uid} room=${message.roomId} error=${message.message}`);
           setIsSubmitting(false);
           setErrorMessage(message.message);
           addLog(`Room Error: ${message.message}`, 'error');
@@ -490,7 +490,7 @@ export default function App() {
         }
 
         case 'SCREEN_SHARE_STARTED': {
-          console.log(`[SCREEN SHARE] Remote peer ${message.senderId} started sharing screen`);
+          DEBUG && console.log(`[SCREEN SHARE] Remote peer ${message.senderId} started sharing screen`);
           setIsScreenSharing(true);
           setScreenShareOwner('remote');
           curWebRTC.setRemoteScreenSharing(true, message.screenStreamId, message.screenTrackId, message.hasScreenAudio);
@@ -505,7 +505,7 @@ export default function App() {
         }
 
         case 'SCREEN_SHARE_STOPPED': {
-          console.log(`[SCREEN SHARE STOP] Remote peer ${message.senderId} stopped sharing screen`);
+          DEBUG && console.log(`[SCREEN SHARE STOP] Remote peer ${message.senderId} stopped sharing screen`);
           setIsScreenSharing(false);
           setScreenShareOwner(null);
           setRemoteScreenStream(null);
@@ -556,7 +556,7 @@ export default function App() {
 
       const currentRole = roleRef.current || role;
       if (currentRole === 'participant') {
-        console.log(
+        DEBUG && console.log(
           `[PARTICIPANT LOCAL MEDIA]\n` +
           `stream.id: ${stream.id}\n` +
           `videoTracks.length: ${vTracks.length}\n` +
@@ -571,7 +571,7 @@ export default function App() {
           ).join('\n')
         );
       } else {
-        console.log(
+        DEBUG && console.log(
           `[HOST LOCAL MEDIA]\n` +
           `stream.id: ${stream.id}\n` +
           `videoTracks.length: ${vTracks.length}\n` +
@@ -606,26 +606,9 @@ export default function App() {
       );
       addSystemMessage(`${displayName} joined ${audioOnly ? "with voice only" : "with camera and microphone"}.`);
 
-      // If we are already in a room with a remote peer and peer connection has not yet negotiated, initiate offer
-      const activeRemoteUser = remoteUserIdRef.current || remoteUserId;
-      const activeRoom = roomIdRef.current || roomId;
-      if (inRoom && activeRemoteUser && activeRoom) {
-        // Always renegotiate: create a fresh SDP offer so both the initial case
-        // (no remoteDescription yet) and the renegotiation case (participant
-        // enables media after the host-initiated handshake is already done) work.
-        addLog(`Sending WebRTC offer to remote peer ${activeRemoteUser.slice(0, 8)}...`, 'info');
-        const offer = await webrtcRef.current?.createOffer();
-        if (offer && signalingRef.current) {
-          signalingRef.current.send({
-            type: 'OFFER',
-            roomId: activeRoom,
-            senderId: localUserId,
-            targetId: activeRemoteUser,
-            payload: offer,
-          });
-          addLog('Sent WebRTC OFFER via signaling', 'success');
-        }
-      }
+      // USER_JOINED starts one bidirectional negotiation. setLocalStream swaps tracks
+      // on its reserved senders, or supplies them when the pending offer is answered.
+      // Sending another offer here can collide when both users enable calls together.
     } catch (err: any) {
       const msg =
         err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
@@ -649,8 +632,6 @@ export default function App() {
           setLocalStream(combined);
           setVideoEnabled(true);
           await manager.setLocalStream(combined);
-          const offer = await manager.createOffer();
-          if (offer && remoteUserIdRef.current) signalingRef.current?.send({ type: "OFFER", roomId: roomIdRef.current, senderId: localUserId, targetId: remoteUserIdRef.current, payload: offer });
         }
       } catch { setErrorMessage("Camera unavailable. Check your browser permissions and try again."); }
       return;
@@ -764,7 +745,7 @@ export default function App() {
 
     setErrorMessage(null);
     setIsSubmitting(true);
-    console.log(`[ROOM] CREATE_REQUEST client=${localUserId} requestedRoom=null`);
+    DEBUG && console.log(`[ROOM] CREATE_REQUEST client=${localUserId} requestedRoom=null`);
     addLog(`[ROOM] CREATE_REQUEST: generating fresh room code...`, 'info');
 
     signalingRef.current.send({
@@ -783,7 +764,7 @@ export default function App() {
 
     setErrorMessage(null);
     setIsSubmitting(true);
-    console.log(`[ROOM] JOIN_REQUEST client=${localUserId} room=${cleanTarget}`);
+    DEBUG && console.log(`[ROOM] JOIN_REQUEST client=${localUserId} room=${cleanTarget}`);
     addLog(`[ROOM] JOIN_REQUEST: joining room ${cleanTarget}...`, 'info');
 
     signalingRef.current.send({
@@ -795,7 +776,7 @@ export default function App() {
 
   const handleLeaveRoom = () => {
     const currentRoom = roomIdRef.current;
-    console.log(`[ROOM] LEAVE_ROOM client=${localUserId} room=${currentRoom}`);
+    DEBUG && console.log(`[ROOM] LEAVE_ROOM client=${localUserId} room=${currentRoom}`);
 
     if (signalingRef.current && currentRoom) {
       signalingRef.current.send({
@@ -808,6 +789,7 @@ export default function App() {
 
     // Clean session storage and URL parameters
     sessionStorage.removeItem('wt_room_id');
+    if (currentRoom) sessionStorage.removeItem('wt_resume_' + currentRoom);
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete('room');
@@ -863,7 +845,7 @@ export default function App() {
     if (!trimmed) return;
     const currentRoom = roomIdRef.current || roomId;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const msgId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+    const msgId = 'msg_' + crypto.randomUUID();
 
     const newMsg: ChatMessage = {
       id: msgId,
@@ -872,11 +854,9 @@ export default function App() {
       time,
       isLocal: true,
     };
-    setMessages((prev) => [...prev, newMsg]);
+    setMessages((prev) => [...prev.slice(-199), newMsg]);
 
     // Diagnostics log as requested
-    console.log(`[CHAT SEND]\nroom=${currentRoom}\nsender=${localUserId}\nmessage="${trimmed}"`);
-    addLog(`[CHAT SEND] "${trimmed}" to room ${currentRoom}`, 'info');
 
     // Transmit over WebSocket to server
     if (signalingRef.current && currentRoom) {

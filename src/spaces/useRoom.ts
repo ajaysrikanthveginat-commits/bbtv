@@ -4,12 +4,14 @@ import { RoomMedia, type MediaSlot } from "./mesh";
 import type { AvatarProfile, RoomEvent, RoomPointer, RoomRequest, Space } from "./protocol";
 import { cacheRoom } from "./cache";
 import { validAvatar } from "./documents";
+import { forgetOwnerRecovery, ownerRecovery, rememberOwnerRecovery } from "./ownerRecovery";
 
 type Entry = Extract<RoomRequest, { type: "create" | "join" }>;
 type Slot = "camera" | "audio" | "screen";
 type Incoming = { call: MediaStream; screen: MediaStream };
 const credentials=new Map<string,string>();
-export function clearCredentials(){credentials.clear()}
+function clearActiveOwner(){try{forgetOwnerRecovery(sessionStorage)}catch{/* storage disabled */}}
+export function clearCredentials(){credentials.clear();clearActiveOwner()}
 export function readLocal(key: string): string {
   if(key.startsWith("bbtv.owner."))return credentials.get(key)||"";
   try { return localStorage.getItem(key) || ""; } catch { return ""; }
@@ -20,6 +22,7 @@ export function writeLocal(key: string, value: string) {
 }
 
 export function useRoom() {
+  const [circlePass,setCirclePass]=useState("");
   const [file,setFile]=useState<{filename:string;data:string;author:string}|null>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [space, setSpace] = useState<Space | null>(null);
@@ -72,6 +75,14 @@ export function useRoom() {
   }, []);
   function begin(action: Entry) {
     setError("");
+    setCirclePass("");
+    if(action.type==="join"&&!action.ownerKey){
+      try {
+        const recovery=ownerRecovery(sessionStorage,action.room);
+        if(recovery)action={...action,room:recovery.room,ownerKey:recovery.ownerKey,resumeKey:recovery.resumeKey};
+      } catch { /* preserve guest entry if session storage is disabled */ }
+      if(!action.ownerKey){const key=readLocal("bbtv.owner."+action.room);if(key)action={...action,ownerKey:key};}
+    }
     let avatar:AvatarProfile|undefined;
     try { const value=JSON.parse(readLocal("bbtv.avatar"));if(validAvatar(value))avatar=value; } catch {}
     const request={...action,avatar:action.avatar||avatar};
@@ -125,12 +136,17 @@ export function useRoom() {
           case "joined": {
             attempts = 0;
             joined = true;
-            if (message.ownerKey) writeLocal("bbtv.owner." + message.room, message.ownerKey);
-            requested = { type: "join", room: message.owner?message.room:message.inviteCode, name: requested.name, ownerKey: message.owner?(message.ownerKey||readLocal("bbtv.owner." + message.room)):undefined,resumeKey:message.resumeKey };
+            const ownerKey=message.owner ? (message.ownerKey || (requested.type==="join"?requested.ownerKey:undefined) || readLocal("bbtv.owner."+message.room)) : undefined;
+            if(ownerKey){
+              writeLocal("bbtv.owner."+message.room,ownerKey);
+              try{rememberOwnerRecovery(sessionStorage,{room:message.room,invite:message.inviteCode,ownerKey,resumeKey:message.resumeKey})}catch{/* optional tab recovery */}
+            }else clearActiveOwner();
+            const familyKey=requested.type==="join"&&/^[a-f0-9]{48}$/.test(requested.room)?requested.room:"";
+            requested = { type: "join", room: message.owner?message.room:familyKey||message.inviteCode, name: requested.name, ownerKey,resumeKey:message.resumeKey };
             requested.avatar = lastEntry.current?.avatar;
             lastEntry.current=requested;
 
-            history.replaceState({}, "", "/spaces?space=" + message.inviteCode);
+            history.replaceState({}, "", familyKey&&!message.owner?"/spaces#circle="+familyKey:"/spaces?space=" + message.inviteCode);
             setId(message.id);
             setError("");
             media.current = typeof RTCPeerConnection === "undefined" ? null : new RoomMedia(
@@ -140,12 +156,13 @@ export function useRoom() {
                 if (stream) next[peer] = stream;
                 else delete next[peer];
                 return next;
-              }), fail,
+              }), fail, message.iceTransportPolicy,
             );
             setPersistent(message.persistent);
             setOnline(true);
             break;
           }
+          case "circle-pass":setCirclePass(message.pass);break;
           case "handout":setFile(message);break;
           case "state":
             if(message.space.mode!=="meet")setFile(null);
@@ -182,6 +199,10 @@ export function useRoom() {
           case "clock": setOffset(message.now - (message.at + Date.now()) / 2); break;
           case "error":
             setError(message.message);
+            if(message.action==="join"&&requested.type==="join"&&requested.ownerKey&&/owner credential is invalid|invite is invalid or has ended/.test(message.message)){
+              clearActiveOwner();
+              credentials.delete("bbtv.owner."+requested.room);
+            }
             if(message.action==="draw"){pendingInk.current.clear();setSaving(false);}
             if (!joined && (message.action === "join" || message.action === "create")) {
               initialError = true;
@@ -232,6 +253,8 @@ export function useRoom() {
   }, [space?.presenter, id]);
 
   function leave() {
+    clearActiveOwner();
+    setCirclePass("");
     setEntry(null);
     setSpace(null);
     setId("");
@@ -302,5 +325,5 @@ export function useRoom() {
     }
   }
 
-  return { file, begin, leave, send, toggle, reconnect, space, id, online, persistent, remote, local, offset, error, setError, reactions,pointers,history:versionHistory,saving,deviceBackup, joining: !!entry && !space };
+  return { file, circlePass, begin, leave, send, toggle, reconnect, space, id, online, persistent, remote, local, offset, error, setError, reactions,pointers,history:versionHistory,saving,deviceBackup, joining: !!entry && !space };
 }

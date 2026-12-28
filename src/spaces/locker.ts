@@ -1,4 +1,4 @@
-import {validBackup} from "./documents";
+import {validBackup} from "./documents.ts";
 import type {RoomDocument} from "./protocol";
 
 type RecordData={salt:Uint8Array<ArrayBuffer>;iv:Uint8Array<ArrayBuffer>;content:ArrayBuffer;revision:number};
