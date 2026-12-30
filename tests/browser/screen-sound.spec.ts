@@ -57,7 +57,7 @@ for (const classic of [false, true]) {
     await page.getByRole('button',{name:'Invite',exact:true}).click();
     const link = await page.getByRole('textbox', {name:classic ? 'Invitation link' : 'Room invite link'}).inputValue();
     await page.getByRole('button',{name:classic ? 'Close invitation' : 'Close invite'}).click();
-    const share = page.getByRole('button', {name:'Share', exact:true});
+    const share = page.getByRole('button', {name:/^(Share|Stop sharing)$/});
     await share.click();
     const local = page.getByLabel(classic ? 'Shared screen' : 'Screen shared by Alex', {exact:true});
     await expect(local).toBeVisible();
