@@ -16,7 +16,7 @@ import {activeRecording,updateRecording,transcriptText,type RecordingState,type 
 
 import {validBody,validCards} from "./cards";
 type Saved = RoomDocument;
-type Live = { inviteCode:string;turn?:Space["turn"]; space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,{id:string;owner:boolean}>; game?:RoomGame;circleEnabled?:boolean;celebrations?:CelebrationView[];nextReveal?:number;recording?:RecordingState;transcript?:TranscriptLine[] };
+type Live = { locked?:boolean;inviteCode:string;turn?:Space["turn"]; space: Saved; clients: Map<WebSocket, Member>; presenter: string; chat: Chat[]; ink: Map<string, InkStroke>; redo: Map<string,{page:string;strokes:InkStroke[]}>; sessions:Map<string,{id:string;owner:boolean}>; game?:RoomGame;circleEnabled?:boolean;celebrations?:CelebrationView[];nextReveal?:number;recording?:RecordingState;transcript?:TranscriptLine[] };
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const code = /^[a-f0-9]{24}$/;
 const trim = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -90,7 +90,7 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
   function broadcast(room: Live) {
     const event: RoomEvent = {
       type: "state", now: Date.now(),
-      space: { ...room.space, inviteCode:room.inviteCode,turn:room.turn, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id),circleEnabled:room.circleEnabled,celebrations:room.celebrations,game:gameView(room.game),recording:room.recording,transcript:room.transcript },
+      space: { ...room.space, locked:!!room.locked, inviteCode:room.inviteCode,turn:room.turn, members: [...room.clients.values()], host: host(room), presenter: room.presenter, chat: room.chat, ink: [...room.ink.values()], redo:[...room.redo].filter(([,value])=>value.page===room.space.page&&value.strokes.length).map(([id])=>id),circleEnabled:room.circleEnabled,celebrations:room.celebrations,game:gameView(room.game),recording:room.recording,transcript:room.transcript },
     };
     room.clients.forEach((_, ws) => send(ws, event));
   }
@@ -220,6 +220,7 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
           refreshCelebrations(target,now);
           const requestedResume=action.type==="join"&&typeof action.resumeKey==="string"&&/^[a-f0-9]{48}$/.test(action.resumeKey)?action.resumeKey:undefined;
           const resumed=requestedResume ? target.sessions.get(hash(requestedResume)) : undefined;
+          if(target.locked && !verified && !resumed) throw new Error("This room is locked. Ask the host to unlock it.");
           if(resumed?.owner && !verified) throw new Error("The owner's session requires its owner credential.");
           const currentOwner=[...target.clients.values()].find(member=>member.owner);
           if(verified && currentOwner && resumed?.id!==currentOwner.id) throw new Error("The owner is already connected in another tab. Use that session or leave it first.");
@@ -253,11 +254,45 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
           broadcast(room);
           return;
         }
+        if (!room.clients.has(ws) || ws.readyState !== WebSocket.OPEN) return;
         const current = room.space;
         const isHost = host(room) === actor.id;
         const requireHost = () => { if (!isHost) throw new Error("The person hosting this session controls that."); };
         const requireOwner = () => { if (!actor?.owner) throw new Error("Only the room owner can access private backups and saved versions."); };
         switch (action.type) {
+          case "lock":
+            requireHost();
+            if(typeof action.value!=="boolean") throw new Error("Choose a lock setting.");
+            room.locked=action.value;
+            break;
+          case "remove-member": {
+            requireHost();
+            const target=[...room.clients].find(([,m])=>m.id===action.id);
+            if (!target || target[1].owner || target[1].id===actor.id) throw new Error("Choose a guest to remove.");
+            room.locked=true;
+            for(const [key,session] of room.sessions) if(session.id===action.id) room.sessions.delete(key);
+            target[0].close(4003,"Removed by host");
+            break;
+          }
+          case "study-start": {
+            requireHost();
+            const goal=trim(action.goal,110);
+            if(current.mode!=="study" || !goal || ![5,15,25,45].includes(action.minutes)) throw new Error("Choose a study goal and duration.");
+            if(current.study && !current.study.finished) throw new Error("Save the current recap first.");
+            if(current.notes.length>=100) throw new Error("The notes are full. Start a new room.");
+            save(room,{...current,study:{id:randomUUID(),goal,minutes:action.minutes,ends:now+action.minutes*60000}});
+            break;
+          }
+          case "study-recap": {
+            requireHost();
+            const study=current.study, explanation=trim(action.explanation,330);
+            if(current.mode!=="study" || !study || study.finished || study.id!==action.session || !explanation) throw new Error("Check the session and add your explanation.");
+            if(current.notes.length>=100) throw new Error("The notes are full.");
+            const recap: Note={id:randomUUID(),kind:"note",author:actor.name,done:false,
+              text:"Study recap • "+study.goal+" — Teach it back: "+explanation};
+            save(room,{...current,study:{...study,finished:true},notes:[...current.notes,recap]});
+            break;
+          }
           case "meeting-record":{
             if(current.mode!=="meet")throw new Error("Recording is available in Meet.");
             room.recording=updateRecording(room.recording,action.action,actor.id,host(room),[...room.clients.values()].map(m=>m.id),now,randomUUID());
@@ -418,7 +453,7 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
             break;
           }
           case "question": {
-            if (current.notes.some(note=>note.id===action.id) || current.notes.length>=100 || current.page!==action.page ||
+            if (current.notes.some(note=>note.id===action.id) || current.notes.length>=(current.study && !current.study.finished ? 99 : 100) || current.page!==action.page ||
               typeof action.id!=="string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(action.id) || !Number.isFinite(action.x)||!Number.isFinite(action.y)||
               action.x<0||action.x>1600||action.y<0||action.y>1000) return;
             save(room,{...current,notes:[...current.notes,{id:action.id,kind:"question",author:actor.name,done:false,
@@ -436,7 +471,7 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
             const restored = action.type==="restore" ? action.backup : previous ? {format:"bbtv-room",document:migrateDocument(JSON.parse(previous.document))} : null;
             if (!validBackup(restored)) throw new Error("That room backup couldn’t be restored.");
             const doc = restoreContent(restored);
-            save(room,{...current,cards:doc.cards,notes:doc.notes,pages:doc.pages,page:doc.page,drawing:{revision:current.drawing.revision+1,strokes:doc.pages.find(page=>page.id===doc.page)!.strokes}});
+            save(room,{...current,study:undefined,cards:doc.cards,notes:doc.notes,pages:doc.pages,page:doc.page,drawing:{revision:current.drawing.revision+1,strokes:doc.pages.find(page=>page.id===doc.page)!.strokes}});
             room.ink.clear(); room.redo.clear();
             break;
           }
@@ -455,7 +490,7 @@ export function roomSockets(app?: Express, ice = iceConfiguration(process.env)) 
           case "note": {
             const text = trim(action.text, 500);
             if (!text || !["note", "question", "decision"].includes(action.kind)) throw new Error("Add a note or question first.");
-            if (current.notes.length >= 100) throw new Error("This room has reached its 100-note limit.");
+            if (current.notes.length >= (current.study && !current.study.finished ? 99 : 100)) throw new Error("This room has reached its 100-note limit.");
             const note: Note = { id: randomUUID(), kind: action.kind, text, author: actor.name, done: false };
             if (action.pin === true && current.mode === "watch" && current.watch.url) {
               note.position = Math.floor(watchPosition(current.watch, now));

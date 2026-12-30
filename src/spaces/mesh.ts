@@ -61,9 +61,11 @@ export class RoomMedia {
       this.onMedia(id, { call: new MediaStream(call.getTracks()), screen: new MediaStream(screen.getTracks()) });
     };
     pc.onicecandidate = event => { if (event.candidate) this.send(id, { candidate: event.candidate.toJSON() }); };
-    pc.onconnectionstatechange = () => {
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const recover = () => {
+      if (this.peers.get(id) !== peer) return;
       if (pc.connectionState === "connected") peer.attempts = 0;
-      if (pc.connectionState === "failed") {
+      if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
         if (peer.attempts >= 2) {
           this.onProblem("A participant’s call connection failed. Try rejoining on a different network.");
           return;
@@ -74,6 +76,11 @@ export class RoomMedia {
           this.send(id, { retry: true });
         }
       }
+    };
+    pc.onconnectionstatechange = () => {
+      clearTimeout(grace);
+      if (pc.connectionState === "disconnected") grace = setTimeout(recover, 5000);
+      else recover();
     };
     if (peer.initiator) {
       for (const slot of slots) pc.addTransceiver(slot === "audio" || slot === "screenAudio" ? "audio" : "video", { direction: "sendrecv" });
@@ -121,7 +128,9 @@ export class RoomMedia {
   private async attach(peer: Peer) {
     await Promise.all(peer.pc.getTransceivers().slice(0, slots.length).map(async (entry, index) => {
       const track = this.tracks[slots[index]];
-      await entry.sender.replaceTrack(track?.readyState === "live" ? track : null);
+      const next = track?.readyState === "live" ? track : null;
+      // Avoid disturbing a working camera when only the microphone changes.
+      if (entry.sender.track !== next) await entry.sender.replaceTrack(next);
     }));
   }
 

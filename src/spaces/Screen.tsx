@@ -57,7 +57,7 @@ export function Screen({ watch, id, host, count, offset, online, act }: {
   }
 
   return <section className="space-screen" aria-label="Shared video">
-    <div className="screen-projection" ref={stage}>
+    <div className={watch.url?"screen-projection":"screen-projection awaiting-video"} ref={stage}>
       {watch.url ? <video key={watch.url} ref={video} aria-label="Room video" src={watch.url} playsInline preload="auto"
         onCanPlay={event => inspectVideo(event.currentTarget)}
         onDurationChange={event => inspectVideo(event.currentTarget)}

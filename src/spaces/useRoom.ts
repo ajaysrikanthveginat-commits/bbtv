@@ -21,6 +21,12 @@ export function writeLocal(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* browser storage is optional */ }
 }
 
+function compactVideo() {
+  const net = (navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+  return window.matchMedia("(max-width: 760px), (pointer: coarse)").matches ||
+    net?.saveData || ["slow-2g","2g","3g"].includes(net?.effectiveType || "");
+}
+
 export function useRoom() {
   const [circlePass,setCirclePass]=useState("");
   const [file,setFile]=useState<{filename:string;data:string;author:string}|null>(null);
@@ -214,7 +220,7 @@ export function useRoom() {
             break;
         }
       };
-      ws.onclose = () => {
+      ws.onclose = event => {
         clearInterval(timer);
         if (!active || ws !== socket.current) return;
         media.current?.close();
@@ -223,6 +229,7 @@ export function useRoom() {
         setOnline(false);
         setRemote({});
         pendingInk.current.clear();setSaving(false);
+        if(event.code===4003){leave();setError("The host removed you from this room.");return}
         if (!initialError && attempts++ < 5) retry = setTimeout(connect, Math.min(8000, 800 * 2 ** attempts));
         else if (!initialError) {
           setError("The connection is unavailable. Use Reconnect to try again.");
@@ -285,7 +292,9 @@ export function useRoom() {
       const stream = slot === "screen"
         ? await captureDisplay({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } })
         : await navigator.mediaDevices.getUserMedia(slot === "camera"
-          ? { video: {deviceId:readLocal("bbtv.camera")?{ideal:readLocal("bbtv.camera")}:undefined,width: { ideal: 640, max: 960 }, frameRate: { max: 24 } }, audio: false }
+          ? { video: {deviceId:readLocal("bbtv.camera")?{ideal:readLocal("bbtv.camera")}:undefined,...(compactVideo()
+              ? {width:{ideal:320},height:{ideal:240},frameRate:{ideal:15}}
+              : {width:{ideal:640,max:960},frameRate:{max:24}}) }, audio: false }
           : { audio: {deviceId:readLocal("bbtv.microphone")?{ideal:readLocal("bbtv.microphone")}:undefined}, video: false });
       const track = slot === "audio" ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
       if (!track || activeSocket !== socket.current || activeSocket?.readyState !== WebSocket.OPEN) {
@@ -315,6 +324,9 @@ export function useRoom() {
           send({ type: "present", value: false });
         } else {
           setTrack(slot);
+          setError(slot === "camera"
+            ? "Camera disconnected. Tap Camera to try again."
+            : "Microphone disconnected. Tap Mic to try again.");
           send({ type: "devices", audio: !!devices.current.audio, video: !!devices.current.camera });
         }
       });

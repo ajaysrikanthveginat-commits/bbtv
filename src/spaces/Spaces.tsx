@@ -32,6 +32,7 @@ import {GameNight} from "./GameNight";
 import {FamilyCircle} from "./FamilyCircle";
 import {MeetingTools} from "./MeetingTools";
 import "./together.css";
+import {StudyPlan,HostTools} from "./Session";
 
 const activities = {
   study: { title: "Study", detail: "Work through questions together", icon: BookOpen, board: "Study board", description: "Save questions and explanations for your next session." },
@@ -238,11 +239,12 @@ export default function Spaces() {
           </div>}
         </div>
         <form className="space-entry" onSubmit={submit}>
-          <label htmlFor="space-name">Your name</label><input id="space-name" required value={name} onChange={event => setName(event.target.value)} maxLength={32} placeholder="e.g. Alex" autoComplete="off"/>
+          <label htmlFor="space-name">Your name</label><input autoFocus={!!invite} id="space-name" required value={name} onChange={event => setName(event.target.value)} maxLength={32} placeholder="e.g. Alex" autoComplete="off"/>
           {invite&&<details><summary>Reclaim ownership (optional)</summary><label>Owner recovery key<input type="password" autoComplete="off" maxLength={48} pattern="[a-f0-9]{48}" value={recoveryKey} onChange={e=>setRecoveryKey(e.target.value)} placeholder="Private owner key"/></label><small>Only use this if you created the room and saved its private key.</small></details>}
           {!invite && <><label htmlFor="space-title">Room name</label><input id="space-title" required value={title} onChange={event => setTitle(event.target.value)} maxLength={64} placeholder="e.g. Friday study group"/></>}
-          <button type="button" className="space-text-button device-check-action" onClick={()=>setCheckDevices(true)}><Video size={15}/> Check camera & microphone</button>
+          <button type="button" className="space-button device-check-action" onClick={()=>setCheckDevices(true)}><Video size={15}/> Check camera & microphone</button>
           <button className="space-button solid" disabled={r.joining || !name.trim() || (!invite && !title.trim())}>{r.joining ? "Opening…" : invite ? "Join room" : "Create room"}<ArrowRight size={17}/></button>
+          <a className="policy-link" target="_blank" rel="noopener noreferrer" href="/privacy.html">Privacy and sharing rules</a>
           {!invite&&<details><summary>Open a downloaded backup</summary>
             <p>Enter your name first. This creates a separate room with a new invite.</p>
             <input aria-label="Open backup" type="file" accept=".json" onChange={async event=>{
@@ -309,6 +311,7 @@ export default function Spaces() {
             pointerTime.current=Date.now();const bounds=event.currentTarget.getBoundingClientRect();
             r.send({type:"pointer",surface:"screen",page:space.page,x:Math.max(0,Math.min(1600,(event.clientX-bounds.left)/bounds.width*1600)),y:Math.max(0,Math.min(1000,(event.clientY-bounds.top)/bounds.height*1000))});
           }}>
+            {presenter.id!==r.id && !r.remote[presenter.id]?.screen.getVideoTracks().length && <p role="status">Connecting to {presenter.name}’s screen…</p>}
             <Player stream={presenter.id === r.id ? ownScreen : r.remote[presenter.id]?.screen} muted label={`Screen shared by ${presenter.name}`}/>
             {presenter.id !== r.id && presenter.screenAudio && <Player stream={r.remote[presenter.id]?.screen} audioOnly label="Shared screen audio" enableLabel="Enable shared sound"/>}
             <span>{presenter.name} is sharing · {presenter.screenAudio ? "Sound on" : "Video only"}</span>
@@ -344,7 +347,7 @@ export default function Spaces() {
         <nav className="space-dock" aria-label="Call controls">
           <button className="space-button" aria-pressed={!!r.local.audio} disabled={!r.online} onClick={() => void r.toggle("audio")}>{r.local.audio ? <Mic size={17}/> : <MicOff size={17}/>}<span>Mic</span></button>
           <button className="space-button" aria-pressed={!!r.local.camera} disabled={!r.online} onClick={() => void r.toggle("camera")}>{r.local.camera ? <Video size={17}/> : <VideoOff size={17}/>}<span>Camera</span></button>
-          <button className="space-button" aria-pressed={!!r.local.screen} disabled={!r.online || (!!presenter && presenter.id !== r.id)} onClick={() => void r.toggle("screen")}><Monitor size={17}/><span>Share</span></button>
+          <button className="space-button" data-share="screen" aria-pressed={!!r.local.screen} disabled={!r.online || (!!presenter && presenter.id !== r.id)} onClick={() => void r.toggle("screen")}><Monitor size={17}/><span>{r.local.screen?"Stop sharing":presenter?"Sharing in use":"Share"}</span></button>
           <button className="space-button" aria-pressed={!!own?.hand} disabled={!r.online} onClick={() => r.send({ type: "hand", value: !own?.hand })}><Hand size={17}/><span>Hand</span></button>
           <button className="space-button focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}><LayoutGrid size={17}/><span>{focus ? "Show panel" : "Focus"}</span></button>
           <button className="space-button leave-room" onClick={leave}><DoorOpen size={17}/><span>Leave</span></button>
@@ -357,6 +360,7 @@ export default function Spaces() {
           <button aria-pressed={panel === "board"} onClick={() => setPanel("board")}><StickyNote size={16}/> {canDraw ? "People" : "Notes"}</button>
           <button aria-pressed={panel === "chat"} onClick={() => setPanel("chat")}><AudioLines size={17}/> Chat</button>
         </div>
+        {panel==="board" && space.mode==="study" && <StudyPlan key={space.id} space={space} host={host} online={r.online} send={r.send} offset={r.offset}/>}
         {panel === "board" && canDraw ? <RoomPeople space={space} id={r.id} online={r.online} send={r.send}/> : panel === "board" ? <>
           <div className="board-title" key={space.mode}><h2>{current.board}</h2><p>{current.description}</p></div>
           <form className="note-form" onSubmit={event => { event.preventDefault(); if (note.trim() && r.send({ type: "note", text: note, kind, pin: space.mode === "watch" && !!space.watch.url })) setNote(""); }}>
@@ -384,6 +388,8 @@ export default function Spaces() {
             <button className="space-icon" aria-label="Send message" disabled={!r.online || !chat.trim()}><Send size={18}/></button>
           </form>
         </>}
+        {host&&<HostTools space={space} online={r.online} send={r.send} owner={!!own?.owner}/>}
+        <a className="policy-link" href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy and sharing rules</a>
         {own?.owner&&<BackupPanel space={space} host={host} online={r.online} persistent={r.persistent} deviceBackup={r.deviceBackup} history={r.history} send={r.send}/>}
       </aside>
     </main>
