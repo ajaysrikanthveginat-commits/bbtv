@@ -278,12 +278,12 @@ test("lounge typography and motion work at this screen size", async ({page}, inf
   await page.goto("/spaces");
   const photo = page.locator(".spaces-hero-photo img");
   await expect.poll(() => photo.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1320);
-  await expect(page.locator(".spaces-hero h1")).toHaveCSS("font-family",/Fraunces/);
+  await expect(page.locator(".spaces-hero h1")).toHaveCSS("font-family",/BBTV Display/);
   await expect(page.locator(".spaces-hero p")).toHaveCSS("font-family",/DM Sans/);
   const fonts = await page.evaluate(async () => {
-    const display = await document.fonts.load('660 56px "DM Sans Variable"');
-    const italic = await document.fonts.load('italic 500 56px "Fraunces Variable"');
-    return [display.length, italic.length];
+    const body = await document.fonts.load('400 16px "DM Sans Variable"', "Study");
+    const display = await document.fonts.load('700 56px "BBTV Display"', "A place to show up.");
+    return [display.length, body.length];
   });
   expect(fonts).toEqual([1, 1]);
   await expect(page.locator(".hero-line > span")).toHaveCSS("animation-name", "hero-type-in");
