@@ -1,0 +1,45 @@
+@font-face{font-family:"BBTV Display";src:url("/spaces-fonts/BBTVDisplay-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
+:root,body,#root{--font-sans:"DM Sans Variable",system-ui,sans-serif;--font-display:"BBTV Display",var(--font-sans)}
+#root :is(.spaces-home,.spaces-live){--type:var(--font-sans);--italic:var(--font-display)}
+#root :is(button,input,textarea,select,label,small,p,summary,.spaces-overline,.space-button){font-family:var(--font-sans)}
+#root :is(h1,h2,h3,.hero-line em,.activity-grid strong){font-family:var(--font-display);font-style:normal;font-weight:700;letter-spacing:-.014em;word-spacing:normal;line-height:1.06;font-synthesis:none}
+#root .hero-line em{font-size:1em}
+#root :is(.spaces-home,.spaces-live) :is(small,.space-text-button,.space-button,.spaces-overline,.whiteboard-caption,.room-mode-label,.room-nav strong,.room-nav span,.room-people li,.space-pilot-note,.board-title p,.screen-welcome p,.space-ready,.activity-picker,.board-tabs button,.whiteboard-switch button,summary,label){font-size:14px;line-height:1.4}
+#root :is(.spaces-home,.spaces-live) :is(input,textarea){font-size:16px}
+#root .whiteboard-hint svg{width:22px;height:22px;flex:none}
+#root .space-dock button[data-share]{background:#214837;color:#fff;border-color:#547465;opacity:1}
+#root .space-dock button[data-share][aria-pressed=true]{background:#902e25}
+#root .space-dock button[data-share]:disabled{background:#494d4b;color:#fff;cursor:not-allowed}
+#root .space-dock button svg,.whiteboard-tools button svg{flex:none;stroke-width:1.85}
+#root .spaces-home[data-invite=true] .spaces-hero{display:none}
+#root .spaces-home[data-invite=true] .spaces-booking{margin:3vh auto;min-height:0;max-width:920px}
+#root .spaces-home[data-invite=true] .spaces-home-main{display:block;min-height:0}
+#root .spaces-home[data-invite=true] .spaces-activities h2{font-size:clamp(30px,5vw,56px)}
+#root .device-check-action{min-height:44px;justify-content:center}
+#root .room-workspace{align-items:start}
+#root .room-main{min-width:0}
+#root .media-stage:has(.space-screen,.room-presentation){display:flex;flex-direction:column;gap:12px;min-height:0;justify-content:flex-start}
+#root .media-stage :is(.room-presentation,.screen-projection){width:100%;min-height:0;max-height:72dvh}
+#root .screen-projection.awaiting-video{aspect-ratio:auto;padding:clamp(18px,3vw,42px) 16px}
+#root .screen-welcome .space-button{background:#fff7ea;color:#231d18}
+#root .media-stage .seat-strip{margin:0;order:0}
+#root .room-main:has(.room-presentation) .stage-heading{min-height:0;padding:12px 18px}
+#root .room-main:has(.room-presentation) .stage-heading h1{font-size:26px}
+#root .room-main:has(.room-presentation) .room-tools{display:none}
+#root .room-main:has(.room-presentation,.space-screen){display:flex;flex-direction:column}
+#root .room-main:has(.room-presentation,.space-screen)>:is(.stage-heading,.media-stage,.space-dock,.room-error,.repair-call){order:-1}
+.session-plan,.moderation{padding:12px 16px;border-block-start:1px solid var(--line);margin-block:10px;overflow-wrap:anywhere}
+.session-plan :is(input,textarea,select){display:block;width:100%;padding:10px;margin:5px 0 10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.session-plan p,.moderation p{font-size:15px;line-height:1.5;margin:8px 0}
+.session-plan time{font-variant-numeric:tabular-nums;font-size:22px}
+.session-plan summary,.moderation summary{cursor:pointer;font-weight:700}
+.moderation button{margin:6px 6px 0 0}
+#root .space-board .policy-link{margin-inline:16px}
+.moderation input{width:100%;min-width:0}
+#root .policy-link{display:inline-block;color:inherit;text-decoration:underline;font-size:14px;margin-block:10px}
+@media(max-width:600px){
+ #root .space-dock{gap:4px;padding:6px}
+ #root .space-dock button{font-size:13px;min-width:48px}
+ #root .room-nav .room-mode-label{display:none}
+ #root .spaces-home .spaces-hero h1{font-size:min(14vw,70px)}
+}

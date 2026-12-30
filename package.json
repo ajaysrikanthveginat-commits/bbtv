@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:integration": "npm run build && node tests/room.integration.mjs && node tests/spaces.integration.mjs && node tests/together.integration.mjs",
+    "test:integration": "npm run build && node tests/room.integration.mjs && node tests/spaces.integration.mjs && node tests/together.integration.mjs && node tests/study.integration.mjs",
     "test:browser": "playwright test",
     "test:all": "npm run lint && npm test && npm run test:integration && npm run test:browser"
   },

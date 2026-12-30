@@ -30,7 +30,7 @@ export interface AvatarProfile {
   expression: "smile" | "laugh" | "wow" | "calm";
 }
 export interface RoomPointer { id: string; name: string; x: number; y: number; surface: "board" | "screen"; page: string }
-export type RoomDocument = Pick<Space, "cards" | "id" | "name" | "mode" | "notes" | "watch" | "drawing" | "pages" | "page" | "version" | "updatedAt">;
+export type RoomDocument = Pick<Space, "study" | "cards" | "id" | "name" | "mode" | "notes" | "watch" | "drawing" | "pages" | "page" | "version" | "updatedAt">;
 export interface RoomBackup { format: "bbtv-room"; document: RoomDocument }
 
 export interface Member {
@@ -65,6 +65,8 @@ export interface Chat {
 }
 
 export interface Space {
+  locked?: boolean;
+  study?: {id:string;goal:string;ends:number;minutes:number;finished?:boolean};
   cards?: import("./cards").RoomCardData[];
   id: string;
   name: string;
@@ -113,6 +115,10 @@ export type RoomRequest =
   | { type: "join"; room: string; name: string; ownerKey?: string; avatar?: AvatarProfile; resumeKey?:string }
   | { type:"turn";speaker:string;seconds:number;topic:string }
   | { type:"handout";filename:string;data:string }
+  | { type:"lock"; value:boolean }
+  | { type:"remove-member"; id:string }
+  | { type:"study-start"; goal:string; minutes:number }
+  | { type:"study-recap"; session:string; explanation:string }
   | { type: "mode"; mode: Mode }
   | { type: "note"; text: string; kind: NoteKind; pin: boolean }
   | { type: "resolve"; id: string }
