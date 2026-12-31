@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 declare global {
-  interface Window { testPeers: RTCPeerConnection[] }
+  interface Window { testPeers: RTCPeerConnection[]; roomSocket?: WebSocket; captures?: MediaStreamTrack[] }
 }
 
 // Observe real browser traffic without changing connection, device or signaling behavior.
@@ -56,8 +56,9 @@ test("Spaces delivers live audio and video in all twelve directions", async ({pa
   const contexts = await Promise.all(names.slice(1).map(() => browser.newContext({
     viewport: page.viewportSize(), permissions:["camera","microphone"]
   })));
+  const pages = [page];
   try {
-    const pages = [page, ...await Promise.all(contexts.map(c => c.newPage()))];
+    pages.push(...await Promise.all(contexts.map(c => c.newPage())));
     await Promise.all(pages.map(observe));
     await page.goto("/spaces?mode=meet");
     await page.getByLabel("Your name").fill(names[0]);
@@ -75,7 +76,7 @@ test("Spaces delivers live audio and video in all twelve directions", async ({pa
     await Promise.all(pages.map(async p => {
       for (const name of ["Camera","Mic"]) {
         const button = p.getByRole("button",{name,exact:true});
-        await button.click();
+        await button.click({timeout:15000});
         await expect(button).toHaveAttribute("aria-pressed","true",{timeout:12000});
       }
     }));
@@ -84,7 +85,72 @@ test("Spaces delivers live audio and video in all twelve directions", async ({pa
       expect.poll(() => p.getByLabel(name+" camera",{exact:true}).evaluate((v: HTMLVideoElement) => v.videoWidth),{timeout:16000}).toBeGreaterThan(0)
     ))));
     await Promise.all(pages.map(p => checkMedia(p,3)));
+  } catch (error) {
+    const diagnostics = await Promise.all(pages.map(async (p,i) => ({
+      participant: names[i],
+      devices: await Promise.all(["Camera","Mic"].map(name =>
+        p.getByRole("button",{name,exact:true}).evaluate((button: HTMLButtonElement) => ({
+          name: button.textContent, pressed: button.getAttribute("aria-pressed"), disabled: button.disabled
+        }), undefined, {timeout:1000}).catch(() => ({name, unavailable:true}))
+      )),
+      alerts: await p.getByRole("alert").allTextContents().catch(() => [])
+    })));
+    console.error("Four-way media failure", JSON.stringify(diagnostics));
+    throw error;
   } finally { await Promise.all(contexts.map(c => c.close())); }
+});
+
+test("Brief network loss resumes only devices left on", async ({page}) => {
+  await page.addInitScript(() => {
+    const state = window;
+    state.captures = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (this.url.endsWith("/spaces-ws")) state.roomSocket = this;
+      }
+    };
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    let first = true;
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      if (first) {
+        first = false;
+        throw new DOMException("Device starting", "NotReadableError");
+      }
+      const stream = await capture(constraints);
+      state.captures!.push(...stream.getTracks());
+      return stream;
+    };
+  });
+  await page.goto("/spaces?mode=meet");
+  await page.getByLabel("Your name").fill("Alex");
+  await page.getByLabel("Room name").fill("Recovery check");
+  await page.getByRole("button",{name:"Create room",exact:true}).click();
+  const mic = page.getByRole("button",{name:"Mic",exact:true});
+  const camera = page.getByRole("button",{name:"Camera",exact:true});
+  for (const button of [camera,mic]) {
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed","true",{timeout:12000});
+  }
+  const tracks = () => page.evaluate(() =>
+    window.captures!.map(t => [t.kind,t.enabled,t.readyState]));
+  await page.evaluate(() => window.roomSocket!.close());
+  await expect.poll(tracks).toEqual([["video",false,"live"],["audio",false,"live"]]);
+  await mic.click();
+  await expect.poll(tracks,{timeout:12000}).toEqual([["video",true,"live"],["audio",false,"ended"]]);
+  await expect(mic).toHaveAttribute("aria-pressed","false");
+  await expect(camera).toHaveAttribute("aria-pressed","true");
+  // Simulate the browser reporting hardware loss without revoking permission.
+  await page.evaluate(() => {
+    const camera = window.captures![0];
+    camera.stop();
+    camera.dispatchEvent(new Event("ended"));
+  });
+  await expect.poll(tracks,{timeout:12000}).toEqual([
+    ["video",true,"ended"],["audio",false,"ended"],["video",true,"live"]
+  ]);
+  await camera.click();
+  await expect(camera).toHaveAttribute("aria-pressed","false");
 });
 
 test("Classic delivers live audio and video in both directions", async ({page,browser}) => {
