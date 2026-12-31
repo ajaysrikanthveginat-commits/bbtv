@@ -21,10 +21,16 @@ export function writeLocal(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* browser storage is optional */ }
 }
 
-function compactVideo() {
+function compactVideo(group = false) {
   const net = (navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
-  return window.matchMedia("(max-width: 760px), (pointer: coarse)").matches ||
+  return group || window.matchMedia("(max-width: 760px), (pointer: coarse)").matches ||
     net?.saveData || ["slow-2g","2g","3g"].includes(net?.effectiveType || "");
+}
+
+function cameraSize(group: boolean) {
+  return compactVideo(group)
+    ? {width:{ideal:320},height:{ideal:240},frameRate:{ideal:15,max:15}}
+    : {width:{ideal:640,max:960},height:{ideal:480},frameRate:{max:24}};
 }
 
 export function useRoom() {
@@ -44,6 +50,24 @@ export function useRoom() {
   const [saving,setSaving]=useState(false);
   const [deviceBackup,setDeviceBackup]=useState(false);
   const [local, setLocal] = useState<Partial<Record<MediaSlot, MediaStreamTrack>>>({});
+  const group = (space?.members.length ?? 0) >= 3;
+  // Three outgoing encoders can saturate a phone. Also adapt cameras already on when guests join.
+  useEffect(() => {
+    const camera = local.camera;
+    if (!camera || camera.readyState !== "live") return;
+    const resize = () => {
+      const {deviceId, width} = camera.getConstraints();
+      const target = cameraSize(group);
+      if (typeof width === "object" && width.ideal === target.width.ideal) return;
+      void camera.applyConstraints({...target, deviceId}).catch(() => {
+        // Keep the current working capture mode on fixed-format devices.
+      });
+    };
+    resize();
+    const network = (navigator as Navigator & {connection?:EventTarget}).connection;
+    network?.addEventListener("change", resize);
+    return () => network?.removeEventListener("change", resize);
+  }, [group, local.camera]);
   const socket = useRef<WebSocket | null>(null);
   const pendingInk=useRef(new Set<string>());
   const lastEntry=useRef<Entry|null>(null);
@@ -122,10 +146,18 @@ export function useRoom() {
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
+    let releaseDevices: ReturnType<typeof setTimeout> | undefined;
+    let paused: {room:string; key:string} | undefined;
+    function release() {
+      clearTimeout(releaseDevices);
+      paused = undefined;
+      stopTracks();
+    }
     let attempts = 0;
     let requested = entry;
     let initialError = false;
     let joined = false;
+    let lastRoom = "";
     function connect() {
       joined = false;
       const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/spaces-ws`);
@@ -142,6 +174,7 @@ export function useRoom() {
           case "joined": {
             attempts = 0;
             joined = true;
+            lastRoom = message.room;
             const ownerKey=message.owner ? (message.ownerKey || (requested.type==="join"?requested.ownerKey:undefined) || readLocal("bbtv.owner."+message.room)) : undefined;
             if(ownerKey){
               writeLocal("bbtv.owner."+message.room,ownerKey);
@@ -164,6 +197,21 @@ export function useRoom() {
                 return next;
               }), fail, message.iceTransportPolicy,
             );
+            if (paused) {
+              if (paused.room !== message.room || paused.key !== message.resumeKey) release();
+              else {
+                clearTimeout(releaseDevices);
+                paused = undefined;
+                for (const slot of ["camera", "audio"] as const) {
+                  const track = devices.current[slot];
+                  if (!track) continue;
+                  if (track.readyState !== "live") { setTrack(slot); continue; }
+                  track.enabled = true;
+                  void media.current?.setTrack(slot, track);
+                }
+                send({type:"devices", audio:!!devices.current.audio, video:!!devices.current.camera});
+              }
+            }
             setPersistent(message.persistent);
             setOnline(true);
             break;
@@ -225,10 +273,18 @@ export function useRoom() {
         if (!active || ws !== socket.current) return;
         media.current?.close();
         media.current = null;
-        stopTracks();
+        // A short signaling outage should not require new permissions. Never resume screen sharing.
+        if (event.code === 4003 || event.code === 4001 || initialError || attempts >= 5) release();
+        else if (joined && requested.type === "join" && requested.resumeKey) {
+          clearPresentation();
+          for (const track of Object.values(devices.current)) if (track) track.enabled = false;
+          paused = {room: lastRoom, key: requested.resumeKey};
+          releaseDevices = setTimeout(release, 10000);
+        }
         setOnline(false);
         setRemote({});
         pendingInk.current.clear();setSaving(false);
+        if(event.code===4001){leave();setError("Your session continued in another tab.");return}
         if(event.code===4003){leave();setError("The host removed you from this room.");return}
         if (!initialError && attempts++ < 5) retry = setTimeout(connect, Math.min(8000, 800 * 2 ** attempts));
         else if (!initialError) {
@@ -246,12 +302,12 @@ export function useRoom() {
       socket.current = null;
       media.current?.close();
       media.current = null;
-      stopTracks();
+      release();
       setRemote({});
       setOnline(false);
       setReactions([]);
     };
-  }, [entry, fail, send, clearPresentation, stopTracks]);
+  }, [entry, fail, send, clearPresentation, stopTracks, setTrack]);
 
   useEffect(() => {
     if (!present.current || !space || !id || space.presenter !== id || !devices.current.screen) return;
@@ -269,8 +325,55 @@ export function useRoom() {
     setDeviceBackup(false);setHistory([]);setPointers([]);
   }
 
+  async function openDevice(constraints: MediaStreamConstraints, connection: WebSocket | null) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      // Only retry transient startup failures. A permission refusal must stay final.
+      if (!(error instanceof DOMException) || !["AbortError", "NotReadableError"].includes(error.name)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (!connection || connection !== socket.current || connection.readyState !== WebSocket.OPEN) throw error;
+      return navigator.mediaDevices.getUserMedia(constraints);
+    }
+  }
+
+  function publishDevice(slot: "camera" | "audio", track: MediaStreamTrack, retry = true) {
+    const deviceId = track.getSettings().deviceId;
+    const announce = () => send({type:"devices", audio:!!devices.current.audio, video:!!devices.current.camera});
+    setTrack(slot, track);
+    announce();
+    track.addEventListener("ended", async () => {
+      const connection = socket.current;
+      const current = () => devices.current[slot] === track && socket.current === connection &&
+        connection?.readyState === WebSocket.OPEN && track.enabled;
+      // One recovery attempt on the exact same device. Never switch inputs or request new permission.
+      if (retry && deviceId && current() && navigator.permissions) {
+        try {
+          const name = slot === "camera" ? "camera" : "microphone";
+          const permission = await navigator.permissions.query({name: name as PermissionName});
+          if (permission.state === "granted" && current()) {
+            const input = {deviceId:{exact:deviceId}};
+            const stream = await navigator.mediaDevices.getUserMedia(slot === "camera"
+              ? {video:{...cameraSize(group),...input}} : {audio:input});
+            const replacement = stream.getTracks()[0];
+            if (replacement?.readyState === "live" && current() && permission.state === "granted") {
+              publishDevice(slot, replacement, false);
+              return;
+            }
+            stream.getTracks().forEach(t => t.stop());
+          }
+        } catch { /* Unsupported permission query, hardware removal or revocation. */ }
+      }
+      if (devices.current[slot] !== track) return;
+      setTrack(slot);
+      setError(slot === "camera" ? "Camera disconnected. Tap Camera to try again."
+        : "Microphone disconnected. Tap Mic to try again.");
+      announce();
+    }, {once:true});
+  }
+
   async function toggle(slot: Slot) {
-    if (!online || busy.current.has(slot)) return;
+    if ((!online && !devices.current[slot]) || busy.current.has(slot)) return;
     if (slot === "screen" && space?.presenter && space.presenter !== id) {
       setError("Someone is already sharing their screen.");
       return;
@@ -291,11 +394,9 @@ export function useRoom() {
     try {
       const stream = slot === "screen"
         ? await captureDisplay({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } })
-        : await navigator.mediaDevices.getUserMedia(slot === "camera"
-          ? { video: {deviceId:readLocal("bbtv.camera")?{ideal:readLocal("bbtv.camera")}:undefined,...(compactVideo()
-              ? {width:{ideal:320},height:{ideal:240},frameRate:{ideal:15}}
-              : {width:{ideal:640,max:960},frameRate:{max:24}}) }, audio: false }
-          : { audio: {deviceId:readLocal("bbtv.microphone")?{ideal:readLocal("bbtv.microphone")}:undefined}, video: false });
+        : await openDevice(slot === "camera"
+          ? { video: {deviceId:readLocal("bbtv.camera")?{ideal:readLocal("bbtv.camera")}:undefined,...cameraSize(group) }, audio: false }
+          : { audio: {deviceId:readLocal("bbtv.microphone")?{ideal:readLocal("bbtv.microphone")}:undefined}, video: false }, activeSocket);
       const track = slot === "audio" ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
       if (!track || activeSocket !== socket.current || activeSocket?.readyState !== WebSocket.OPEN) {
         stream.getTracks().forEach(item => item.stop());
@@ -313,24 +414,20 @@ export function useRoom() {
         });
         setLocal(devices.current);
         send({ type: "present", value: true, audio: !!screenAudio });
-      } else {
-        setTrack(slot, track);
-        send({ type: "devices", audio: !!devices.current.audio, video: !!devices.current.camera });
-      }
-      track.addEventListener("ended", () => {
-        if (devices.current[slot] !== track) return;
-        if (slot === "screen") {
+        track.addEventListener("ended", () => {
+          if (devices.current.screen !== track) return;
           clearPresentation();
           send({ type: "present", value: false });
-        } else {
-          setTrack(slot);
-          setError(slot === "camera"
-            ? "Camera disconnected. Tap Camera to try again."
-            : "Microphone disconnected. Tap Mic to try again.");
-          send({ type: "devices", audio: !!devices.current.audio, video: !!devices.current.camera });
-        }
-      });
-    } catch {
+        });
+      } else {
+        publishDevice(slot, track);
+      }
+    } catch (error) {
+      if (activeSocket !== socket.current) return;
+      if (slot !== "screen" && error instanceof DOMException && ["NotReadableError","AbortError"].includes(error.name)) {
+        setError("Device unavailable. Close other apps using it and try again.");
+        return;
+      }
       setError(slot === "screen" ? "Screen sharing wasn’t started. Try a supported desktop browser." : "BBTV couldn’t access that device. Check the browser’s permissions.");
     } finally {
       busy.current.delete(slot);

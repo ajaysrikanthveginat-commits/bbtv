@@ -345,8 +345,8 @@ export default function Spaces() {
           {host && <button className="space-button" disabled={!r.online} onClick={() => r.send({type:"mode",mode:"watch"})}><Clapperboard size={16}/> Movie night</button>}
         </div>}
         <nav className="space-dock" aria-label="Call controls">
-          <button className="space-button" aria-pressed={!!r.local.audio} disabled={!r.online} onClick={() => void r.toggle("audio")}>{r.local.audio ? <Mic size={17}/> : <MicOff size={17}/>}<span>Mic</span></button>
-          <button className="space-button" aria-pressed={!!r.local.camera} disabled={!r.online} onClick={() => void r.toggle("camera")}>{r.local.camera ? <Video size={17}/> : <VideoOff size={17}/>}<span>Camera</span></button>
+          <button className="space-button" aria-pressed={!!r.local.audio} disabled={!r.online && !r.local.audio} onClick={() => void r.toggle("audio")}>{r.local.audio ? <Mic size={17}/> : <MicOff size={17}/>}<span>Mic</span></button>
+          <button className="space-button" aria-pressed={!!r.local.camera} disabled={!r.online && !r.local.camera} onClick={() => void r.toggle("camera")}>{r.local.camera ? <Video size={17}/> : <VideoOff size={17}/>}<span>Camera</span></button>
           <button className="space-button" data-share="screen" aria-pressed={!!r.local.screen} disabled={!r.online || (!!presenter && presenter.id !== r.id)} onClick={() => void r.toggle("screen")}><Monitor size={17}/><span>{r.local.screen?"Stop sharing":presenter?"Sharing in use":"Share"}</span></button>
           <button className="space-button" aria-pressed={!!own?.hand} disabled={!r.online} onClick={() => r.send({ type: "hand", value: !own?.hand })}><Hand size={17}/><span>Hand</span></button>
           <button className="space-button focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}><LayoutGrid size={17}/><span>{focus ? "Show panel" : "Focus"}</span></button>
